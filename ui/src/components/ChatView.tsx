@@ -11,7 +11,7 @@ export function ChatView({ messages }: Props) {
     return (
       <div
         className="p-4 text-sm text-center"
-        style={{ color: "var(--text-muted)" }}
+        style={{ color: "var(--muted-foreground)" }}
       >
         No messages in this session
       </div>
@@ -63,7 +63,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
         <span
           className="text-xs font-semibold uppercase tracking-wide"
           style={{
-            color: isUser ? "var(--accent)" : "var(--text-secondary)",
+            color: isUser ? "var(--primary)" : "var(--muted-foreground)",
           }}
         >
           {isToolUse
@@ -73,7 +73,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
               : message.role}
         </span>
         {message.timestamp && (
-          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+          <span className="text-xs" style={{ color: "var(--muted-foreground)" }}>
             {formatTime(message.timestamp)}
           </span>
         )}
@@ -85,7 +85,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
           className="text-xs font-mono p-3 rounded-md overflow-x-auto whitespace-pre-wrap"
           style={{
             backgroundColor: "var(--code-bg)",
-            color: "var(--text-primary)",
+            color: "var(--foreground)",
           }}
         >
           {message.tool_use.input_preview}
@@ -97,7 +97,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
           className="text-xs font-mono p-3 rounded-md overflow-x-auto whitespace-pre-wrap"
           style={{
             backgroundColor: "var(--code-bg)",
-            color: "var(--text-primary)",
+            color: "var(--foreground)",
           }}
         >
           {message.tool_result}
@@ -110,7 +110,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
             remarkPlugins={[remarkGfm]}
             components={{
               p: ({ children }) => (
-                <p style={{ color: "var(--text-primary)" }}>
+                <p style={{ color: "var(--foreground)" }}>
                   {children}
                 </p>
               ),
@@ -122,7 +122,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
                       className="block p-3 rounded-md text-xs font-mono overflow-x-auto"
                       style={{
                         backgroundColor: "var(--code-bg)",
-                        color: "var(--text-primary)",
+                        color: "var(--foreground)",
                       }}
                     >
                       {children}
@@ -134,7 +134,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
                     className="px-1.5 py-0.5 rounded text-xs font-mono"
                     style={{
                       backgroundColor: "var(--code-bg)",
-                      color: "var(--accent)",
+                      color: "var(--primary)",
                     }}
                   >
                     {children}
@@ -152,7 +152,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
               a: ({ href, children }) => (
                 <a
                   href={href}
-                  style={{ color: "var(--accent)" }}
+                  style={{ color: "var(--primary)" }}
                   className="underline"
                   target="_blank"
                   rel="noopener noreferrer"
@@ -161,24 +161,24 @@ function MessageBubble({ message }: { message: SessionMessage }) {
                 </a>
               ),
               ul: ({ children }) => (
-                <ul className="ml-5 list-disc" style={{ color: "var(--text-primary)" }}>
+                <ul className="ml-5 list-disc" style={{ color: "var(--foreground)" }}>
                   {children}
                 </ul>
               ),
               ol: ({ children }) => (
-                <ol className="ml-5 list-decimal" style={{ color: "var(--text-primary)" }}>
+                <ol className="ml-5 list-decimal" style={{ color: "var(--foreground)" }}>
                   {children}
                 </ol>
               ),
               strong: ({ children }) => (
-                <strong className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                <strong className="font-semibold" style={{ color: "var(--foreground)" }}>
                   {children}
                 </strong>
               ),
               h1: ({ children }) => (
                 <h1
                   className="text-lg font-semibold mt-4 mb-2 pb-1 border-b"
-                  style={{ color: "var(--text-primary)", borderColor: "var(--border)" }}
+                  style={{ color: "var(--foreground)", borderColor: "var(--border)" }}
                 >
                   {children}
                 </h1>
@@ -186,7 +186,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
               h2: ({ children }) => (
                 <h2
                   className="text-base font-semibold mt-3 mb-1.5"
-                  style={{ color: "var(--text-primary)" }}
+                  style={{ color: "var(--foreground)" }}
                 >
                   {children}
                 </h2>
@@ -194,7 +194,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
               h3: ({ children }) => (
                 <h3
                   className="text-sm font-semibold mt-3 mb-1"
-                  style={{ color: "var(--text-primary)" }}
+                  style={{ color: "var(--foreground)" }}
                 >
                   {children}
                 </h3>
@@ -204,7 +204,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
                   className="border-l-4 pl-3 my-3 italic"
                   style={{
                     borderColor: "var(--border)",
-                    color: "var(--text-secondary)",
+                    color: "var(--muted-foreground)",
                   }}
                 >
                   {children}
@@ -221,7 +221,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
                 <th
                   className="px-3 py-1.5 text-left font-semibold border text-xs"
                   style={{
-                    backgroundColor: "var(--bg-secondary)",
+                    backgroundColor: "var(--card)",
                     borderColor: "var(--border)",
                   }}
                 >

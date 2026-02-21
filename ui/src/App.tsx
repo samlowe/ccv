@@ -107,8 +107,8 @@ export default function App() {
     <div
       className="h-screen flex flex-col overflow-hidden"
       style={{
-        backgroundColor: "var(--bg-primary)",
-        color: "var(--text-primary)",
+        backgroundColor: "var(--background)",
+        color: "var(--foreground)",
       }}
     >
       <Tabs
@@ -120,7 +120,7 @@ export default function App() {
         <div
           className="flex items-center gap-2 px-3 py-1.5 border-b shrink-0"
           style={{
-            backgroundColor: "var(--bg-secondary)",
+            backgroundColor: "var(--card)",
             borderColor: "var(--border)",
           }}
         >

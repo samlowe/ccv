@@ -47,7 +47,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
         >
           <div
             className="text-xs font-semibold mb-2 uppercase tracking-wide"
-            style={{ color: "var(--text-muted)" }}
+            style={{ color: "var(--muted-foreground)" }}
           >
             Frontmatter
           </div>
@@ -83,7 +83,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
               <h1
                 className="text-2xl font-bold mt-6 mb-3 pb-2 border-b"
                 style={{
-                  color: "var(--text-primary)",
+                  color: "var(--foreground)",
                   borderColor: "var(--border)",
                 }}
               >
@@ -94,7 +94,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
               <h2
                 className="text-xl font-bold mt-5 mb-2 pb-1 border-b"
                 style={{
-                  color: "var(--text-primary)",
+                  color: "var(--foreground)",
                   borderColor: "var(--border)",
                 }}
               >
@@ -104,7 +104,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
             h3: ({ children }) => (
               <h3
                 className="text-lg font-bold mt-4 mb-2"
-                style={{ color: "var(--text-primary)" }}
+                style={{ color: "var(--foreground)" }}
               >
                 {children}
               </h3>
@@ -112,7 +112,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
             h4: ({ children }) => (
               <h4
                 className="text-base font-bold mt-3 mb-1"
-                style={{ color: "var(--text-primary)" }}
+                style={{ color: "var(--foreground)" }}
               >
                 {children}
               </h4>
@@ -120,7 +120,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
             p: ({ children }) => (
               <p
                 className="text-sm"
-                style={{ color: "var(--text-primary)" }}
+                style={{ color: "var(--foreground)" }}
               >
                 {children}
               </p>
@@ -129,7 +129,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
               <a
                 href={href}
                 className="underline"
-                style={{ color: "var(--accent)" }}
+                style={{ color: "var(--primary)" }}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -144,7 +144,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
                     className="block p-3 rounded text-xs font-mono overflow-x-auto my-2"
                     style={{
                       backgroundColor: "var(--code-bg)",
-                      color: "var(--text-primary)",
+                      color: "var(--foreground)",
                     }}
                   >
                     {children}
@@ -156,7 +156,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
                   className="px-1 py-0.5 rounded text-xs font-mono"
                   style={{
                     backgroundColor: "var(--code-bg)",
-                    color: "var(--accent)",
+                    color: "var(--primary)",
                   }}
                 >
                   {children}
@@ -174,7 +174,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
             ul: ({ children }) => (
               <ul
                 className="my-2 ml-5 list-disc text-sm"
-                style={{ color: "var(--text-primary)" }}
+                style={{ color: "var(--foreground)" }}
               >
                 {children}
               </ul>
@@ -182,7 +182,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
             ol: ({ children }) => (
               <ol
                 className="my-2 ml-5 list-decimal text-sm"
-                style={{ color: "var(--text-primary)" }}
+                style={{ color: "var(--foreground)" }}
               >
                 {children}
               </ol>
@@ -193,7 +193,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
                 className="border-l-4 pl-3 my-3 italic"
                 style={{
                   borderColor: "var(--border)",
-                  color: "var(--text-secondary)",
+                  color: "var(--muted-foreground)",
                 }}
               >
                 {children}
@@ -213,9 +213,9 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
               <th
                 className="px-3 py-1.5 text-left font-semibold border text-sm"
                 style={{
-                  backgroundColor: "var(--bg-secondary)",
+                  backgroundColor: "var(--card)",
                   borderColor: "var(--border)",
-                  color: "var(--text-primary)",
+                  color: "var(--foreground)",
                 }}
               >
                 {children}
@@ -226,7 +226,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
                 className="px-3 py-1.5 border text-sm"
                 style={{
                   borderColor: "var(--border)",
-                  color: "var(--text-primary)",
+                  color: "var(--foreground)",
                 }}
               >
                 {children}
@@ -239,12 +239,12 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
               />
             ),
             strong: ({ children }) => (
-              <strong style={{ color: "var(--text-primary)" }}>
+              <strong style={{ color: "var(--foreground)" }}>
                 {children}
               </strong>
             ),
             em: ({ children }) => (
-              <em style={{ color: "var(--text-secondary)" }}>{children}</em>
+              <em style={{ color: "var(--muted-foreground)" }}>{children}</em>
             ),
           }}
         >

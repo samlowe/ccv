@@ -1,45 +1,35 @@
 import * as React from "react";
+import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
-export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
-  variant?: "default" | "secondary" | "outline" | "destructive";
-}
+const badgeVariants = cva(
+  "inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+  {
+    variants: {
+      variant: {
+        default:
+          "border-transparent bg-primary text-primary-foreground shadow",
+        secondary:
+          "border-transparent bg-secondary text-secondary-foreground",
+        destructive:
+          "border-transparent bg-destructive text-destructive-foreground shadow",
+        outline: "text-foreground",
+      },
+    },
+    defaultVariants: {
+      variant: "default",
+    },
+  },
+);
 
-const variantStyles: Record<string, React.CSSProperties> = {
-  default: {
-    backgroundColor: "var(--accent)",
-    color: "var(--accent-text)",
-    borderColor: "transparent",
-  },
-  secondary: {
-    backgroundColor: "var(--bg-tertiary)",
-    color: "var(--text-secondary)",
-    borderColor: "transparent",
-  },
-  outline: {
-    backgroundColor: "transparent",
-    color: "var(--text-secondary)",
-    borderColor: "var(--border)",
-  },
-  destructive: {
-    backgroundColor: "#dc2626",
-    color: "#ffffff",
-    borderColor: "transparent",
-  },
-};
+export interface BadgeProps
+  extends React.HTMLAttributes<HTMLDivElement>,
+    VariantProps<typeof badgeVariants> {}
 
-function Badge({ className, variant = "default", style, ...props }: BadgeProps) {
-  const themeStyle = variantStyles[variant] || {};
+function Badge({ className, variant, ...props }: BadgeProps) {
   return (
-    <div
-      className={cn(
-        "inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors",
-        className,
-      )}
-      style={{ ...themeStyle, ...style }}
-      {...props}
-    />
+    <div className={cn(badgeVariants({ variant }), className)} {...props} />
   );
 }
 
-export { Badge };
+export { Badge, badgeVariants };

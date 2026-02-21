@@ -65,7 +65,7 @@ export function PlansTab({ claudePath }: Props) {
       <div
         className="w-72 shrink-0 flex flex-col border-r overflow-hidden"
         style={{
-          backgroundColor: "var(--sidebar-bg)",
+          backgroundColor: "var(--sidebar)",
           borderColor: "var(--border)",
         }}
       >
@@ -79,7 +79,7 @@ export function PlansTab({ claudePath }: Props) {
           {loading && (
             <div
               className="p-4 text-sm text-center"
-              style={{ color: "var(--text-muted)" }}
+              style={{ color: "var(--muted-foreground)" }}
             >
               Loading plans...
             </div>
@@ -87,7 +87,7 @@ export function PlansTab({ claudePath }: Props) {
           {!loading && filtered.length === 0 && (
             <div
               className="p-4 text-sm text-center"
-              style={{ color: "var(--text-muted)" }}
+              style={{ color: "var(--muted-foreground)" }}
             >
               No plans found
             </div>
@@ -118,19 +118,19 @@ export function PlansTab({ claudePath }: Props) {
             >
               <div
                 className="text-sm font-semibold"
-                style={{ color: "var(--text-primary)" }}
+                style={{ color: "var(--foreground)" }}
               >
                 {plan.name}
               </div>
               <div
                 className="text-xs mt-0.5"
-                style={{ color: "var(--text-muted)" }}
+                style={{ color: "var(--muted-foreground)" }}
               >
                 {formatDate(plan.modified)}
               </div>
               <div
                 className="text-sm mt-0.5 truncate"
-                style={{ color: "var(--text-secondary)" }}
+                style={{ color: "var(--muted-foreground)" }}
               >
                 {plan.content.split("\n")[0]?.slice(0, 80) || "(empty)"}
               </div>
@@ -155,7 +155,7 @@ export function PlansTab({ claudePath }: Props) {
             </Button>
             <span
               className="text-xs"
-              style={{ color: "var(--text-muted)" }}
+              style={{ color: "var(--muted-foreground)" }}
             >
               {page + 1} / {totalPages}
             </span>
@@ -179,19 +179,19 @@ export function PlansTab({ claudePath }: Props) {
             <div
               className="px-4 py-2 border-b flex items-center gap-3 shrink-0"
               style={{
-                backgroundColor: "var(--bg-secondary)",
+                backgroundColor: "var(--card)",
                 borderColor: "var(--border)",
               }}
             >
               <span
                 className="text-sm font-semibold"
-                style={{ color: "var(--text-primary)" }}
+                style={{ color: "var(--foreground)" }}
               >
                 {selectedPlan.name}
               </span>
               <span
                 className="text-sm"
-                style={{ color: "var(--text-muted)" }}
+                style={{ color: "var(--muted-foreground)" }}
               >
                 {formatDate(selectedPlan.modified)}
               </span>
@@ -203,7 +203,7 @@ export function PlansTab({ claudePath }: Props) {
         ) : (
           <div
             className="flex items-center justify-center h-full text-sm"
-            style={{ color: "var(--text-muted)" }}
+            style={{ color: "var(--muted-foreground)" }}
           >
             Select a plan to view
           </div>

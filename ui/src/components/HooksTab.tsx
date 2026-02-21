@@ -55,7 +55,7 @@ export function HooksTab({ claudePath }: Props) {
       <div
         className="w-72 shrink-0 flex flex-col border-r overflow-hidden"
         style={{
-          backgroundColor: "var(--sidebar-bg)",
+          backgroundColor: "var(--sidebar)",
           borderColor: "var(--border)",
         }}
       >
@@ -69,7 +69,7 @@ export function HooksTab({ claudePath }: Props) {
           {loading && (
             <div
               className="p-4 text-sm text-center"
-              style={{ color: "var(--text-muted)" }}
+              style={{ color: "var(--muted-foreground)" }}
             >
               Loading hooks...
             </div>
@@ -77,7 +77,7 @@ export function HooksTab({ claudePath }: Props) {
           {!loading && filtered.length === 0 && (
             <div
               className="p-4 text-sm text-center"
-              style={{ color: "var(--text-muted)" }}
+              style={{ color: "var(--muted-foreground)" }}
             >
               No hooks found
             </div>
@@ -108,13 +108,13 @@ export function HooksTab({ claudePath }: Props) {
             >
               <div
                 className="text-sm font-semibold"
-                style={{ color: "var(--text-primary)" }}
+                style={{ color: "var(--foreground)" }}
               >
                 {hook.event}
               </div>
               <div
                 className="text-sm mt-0.5 font-mono truncate"
-                style={{ color: "var(--text-muted)" }}
+                style={{ color: "var(--muted-foreground)" }}
               >
                 {hook.command}
               </div>
@@ -123,7 +123,7 @@ export function HooksTab({ claudePath }: Props) {
                 {hook.matcher && (
                   <span
                     className="text-xs truncate"
-                    style={{ color: "var(--text-muted)" }}
+                    style={{ color: "var(--muted-foreground)" }}
                   >
                     matcher: {hook.matcher}
                   </span>
@@ -141,14 +141,14 @@ export function HooksTab({ claudePath }: Props) {
             <div
               className="px-4 py-2 border-b shrink-0"
               style={{
-                backgroundColor: "var(--bg-secondary)",
+                backgroundColor: "var(--card)",
                 borderColor: "var(--border)",
               }}
             >
               <div className="flex items-center gap-3">
                 <span
                   className="text-sm font-semibold"
-                  style={{ color: "var(--text-primary)" }}
+                  style={{ color: "var(--foreground)" }}
                 >
                   {selectedHook.event}
                 </span>
@@ -156,21 +156,21 @@ export function HooksTab({ claudePath }: Props) {
               </div>
               <div
                 className="text-sm font-mono mt-1"
-                style={{ color: "var(--text-muted)" }}
+                style={{ color: "var(--muted-foreground)" }}
               >
                 {selectedHook.command}
               </div>
               {selectedHook.matcher && (
                 <div
                   className="text-sm mt-1"
-                  style={{ color: "var(--text-muted)" }}
+                  style={{ color: "var(--muted-foreground)" }}
                 >
                   Matcher: {selectedHook.matcher}
                 </div>
               )}
               <div
                 className="text-sm mt-1"
-                style={{ color: "var(--text-muted)" }}
+                style={{ color: "var(--muted-foreground)" }}
               >
                 Source: {selectedHook.source}
               </div>
@@ -181,7 +181,7 @@ export function HooksTab({ claudePath }: Props) {
                   className="text-xs font-mono p-4 rounded overflow-x-auto"
                   style={{
                     backgroundColor: "var(--code-bg)",
-                    color: "var(--text-primary)",
+                    color: "var(--foreground)",
                   }}
                 >
                   {scriptContent}
@@ -189,14 +189,14 @@ export function HooksTab({ claudePath }: Props) {
               ) : (
                 <div
                   className="text-sm"
-                  style={{ color: "var(--text-muted)" }}
+                  style={{ color: "var(--muted-foreground)" }}
                 >
                   <p className="mb-2">Hook configuration details:</p>
                   <pre
                     className="text-xs font-mono p-3 rounded"
                     style={{
                       backgroundColor: "var(--code-bg)",
-                      color: "var(--text-primary)",
+                      color: "var(--foreground)",
                     }}
                   >
                     {JSON.stringify(selectedHook, null, 2)}
@@ -208,7 +208,7 @@ export function HooksTab({ claudePath }: Props) {
         ) : (
           <div
             className="flex items-center justify-center h-full text-sm"
-            style={{ color: "var(--text-muted)" }}
+            style={{ color: "var(--muted-foreground)" }}
           >
             Select a hook to view
           </div>

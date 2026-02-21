@@ -19,7 +19,7 @@ export function ZoomControls({ zoom, onZoomChange }: Props) {
       </Button>
       <span
         className="text-sm tabular-nums min-w-[3.5em] text-center"
-        style={{ color: "var(--text-secondary)" }}
+        style={{ color: "var(--muted-foreground)" }}
       >
         {zoom}%
       </span>

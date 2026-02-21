@@ -92,7 +92,7 @@ export function SessionsTab({ claudePath }: Props) {
       <div
         className="w-80 shrink-0 flex flex-col border-r overflow-hidden"
         style={{
-          backgroundColor: "var(--sidebar-bg)",
+          backgroundColor: "var(--sidebar)",
           borderColor: "var(--border)",
         }}
       >
@@ -106,7 +106,7 @@ export function SessionsTab({ claudePath }: Props) {
           {loading && (
             <div
               className="p-4 text-sm text-center"
-              style={{ color: "var(--text-muted)" }}
+              style={{ color: "var(--muted-foreground)" }}
             >
               Loading sessions...
             </div>
@@ -114,7 +114,7 @@ export function SessionsTab({ claudePath }: Props) {
           {!loading && filtered.length === 0 && (
             <div
               className="p-4 text-sm text-center"
-              style={{ color: "var(--text-muted)" }}
+              style={{ color: "var(--muted-foreground)" }}
             >
               No sessions found
             </div>
@@ -129,9 +129,9 @@ export function SessionsTab({ claudePath }: Props) {
                 style={{
                   backgroundColor: isSelected
                     ? "var(--sidebar-item-active)"
-                    : "var(--bg-secondary)",
+                    : "var(--card)",
                   borderColor: isSelected
-                    ? "var(--accent)"
+                    ? "var(--primary)"
                     : "var(--border)",
                 }}
                 onMouseEnter={(e) => {
@@ -143,7 +143,7 @@ export function SessionsTab({ claudePath }: Props) {
                 onMouseLeave={(e) => {
                   if (!isSelected) {
                     e.currentTarget.style.backgroundColor =
-                      "var(--bg-secondary)";
+                      "var(--card)";
                   }
                 }}
               >
@@ -151,7 +151,7 @@ export function SessionsTab({ claudePath }: Props) {
                   <div className="flex items-center justify-between gap-2">
                     <CardTitle
                       className="font-mono truncate"
-                      style={{ color: "var(--accent)" }}
+                      style={{ color: "var(--primary)" }}
                       title={session.id}
                     >
                       {session.id.slice(0, 8)}...
@@ -176,13 +176,13 @@ export function SessionsTab({ claudePath }: Props) {
                 <CardContent>
                   <div
                     className="text-xs truncate"
-                    style={{ color: "var(--text-muted)" }}
+                    style={{ color: "var(--muted-foreground)" }}
                   >
                     {session.first_message || "(no preview)"}
                   </div>
                   <div
                     className="flex items-center gap-2 mt-1.5 text-xs"
-                    style={{ color: "var(--text-muted)" }}
+                    style={{ color: "var(--muted-foreground)" }}
                   >
                     <span>{formatDate(session.timestamp)}</span>
                     <span>·</span>
@@ -213,7 +213,7 @@ export function SessionsTab({ claudePath }: Props) {
             </Button>
             <span
               className="text-xs"
-              style={{ color: "var(--text-muted)" }}
+              style={{ color: "var(--muted-foreground)" }}
             >
               {page + 1} / {totalPages}
             </span>
@@ -237,25 +237,25 @@ export function SessionsTab({ claudePath }: Props) {
             <div
               className="px-4 py-2 border-b flex items-center gap-3 shrink-0"
               style={{
-                backgroundColor: "var(--bg-secondary)",
+                backgroundColor: "var(--card)",
                 borderColor: "var(--border)",
               }}
             >
               <span
                 className="text-sm font-mono"
-                style={{ color: "var(--accent)" }}
+                style={{ color: "var(--primary)" }}
               >
                 {selectedSession.id}
               </span>
               <span
                 className="text-sm"
-                style={{ color: "var(--text-muted)" }}
+                style={{ color: "var(--muted-foreground)" }}
               >
                 {selectedSession.project}
               </span>
               <span
                 className="text-sm"
-                style={{ color: "var(--text-muted)" }}
+                style={{ color: "var(--muted-foreground)" }}
               >
                 {formatDate(selectedSession.timestamp)}
               </span>
@@ -264,7 +264,7 @@ export function SessionsTab({ claudePath }: Props) {
               {loadingMessages ? (
                 <div
                   className="p-4 text-sm text-center"
-                  style={{ color: "var(--text-muted)" }}
+                  style={{ color: "var(--muted-foreground)" }}
                 >
                   Loading session...
                 </div>
@@ -276,7 +276,7 @@ export function SessionsTab({ claudePath }: Props) {
         ) : (
           <div
             className="flex items-center justify-center h-full text-sm"
-            style={{ color: "var(--text-muted)" }}
+            style={{ color: "var(--muted-foreground)" }}
           >
             Select a session to view
           </div>

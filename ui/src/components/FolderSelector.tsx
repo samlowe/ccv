@@ -71,7 +71,7 @@ export function FolderSelector({ currentPath, onSelect }: Props) {
           setShowInput(true);
         }}
         className="h-7 text-sm truncate max-w-[200px]"
-        style={{ color: "var(--text-muted)" }}
+        style={{ color: "var(--muted-foreground)" }}
         title={currentPath}
       >
         {currentPath
