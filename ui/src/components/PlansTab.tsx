@@ -1,10 +1,13 @@
-import { useState, useEffect, useMemo } from "react";
-import { listPlans } from "../hooks/useTauri";
-import { SearchFilter } from "./SearchFilter";
-import { MarkdownViewer } from "./MarkdownViewer";
-import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+
+import { listPlans } from "../hooks/useTauri";
 import type { PlanEntry } from "../types";
+import { MarkdownViewer } from "./MarkdownViewer";
+import { SearchFilter } from "./SearchFilter";
 
 const PAGE_SIZE = 50;
 
@@ -47,22 +50,27 @@ interface PlanListItemProps {
 }
 
 function PlanListItem({ plan, isSelected, onSelect }: PlanListItemProps) {
-  const rowClass = isSelected ? "bg-accent" : "bg-transparent hover:bg-accent/50";
+  const rowClass = isSelected ? "bg-accent border-primary" : "hover:bg-accent/50";
 
   return (
-    <div
+    <Card
+      size="sm"
       role="button"
       tabIndex={0}
       onClick={onSelect}
       onKeyDown={(e) => e.key === "Enter" && onSelect()}
-      className={`px-3 py-2 cursor-pointer border-b border-border ${rowClass}`}
+      className={`bg-accent/50 cursor-pointer transition-colors ${rowClass}`}
     >
-      <div className="text-sm font-semibold text-foreground">{plan.name}</div>
-      <div className="text-xs mt-0.5 text-muted-foreground">{formatPlanDate(plan.modified)}</div>
-      <div className="text-sm mt-0.5 truncate text-muted-foreground">
-        {planPreviewLine(plan.content, 80)}
-      </div>
-    </div>
+      <CardHeader>
+        <CardTitle>{plan.name}</CardTitle>
+        <CardDescription className="text-xs">{formatPlanDate(plan.modified)}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <p className="text-xs truncate text-muted-foreground">
+          {planPreviewLine(plan.content, 80)}
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -207,7 +215,7 @@ export function PlansTab({ claudePath }: Props) {
           placeholder="Filter plans..."
           resultCount={filteredPlans.length}
         />
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto p-2 space-y-2">
           <PlansListBody
             loading={loading}
             paginatedPlans={paginatedPlans}

@@ -1,8 +1,11 @@
-import { useState, useEffect, useMemo } from "react";
-import { listHooks, readFileContent } from "../hooks/useTauri";
-import { SearchFilter } from "./SearchFilter";
+import { useEffect, useMemo, useState } from "react";
+
 import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+
+import { listHooks, readFileContent } from "../hooks/useTauri";
 import type { HookConfig } from "../types";
+import { SearchFilter } from "./SearchFilter";
 
 interface Props {
   claudePath: string;
@@ -29,25 +32,28 @@ interface HookListItemProps {
 }
 
 function HookListItem({ hook, isSelected, onSelect }: HookListItemProps) {
-  const rowClass = isSelected ? "bg-accent" : "bg-transparent hover:bg-accent/50";
+  const rowClass = isSelected ? "bg-accent border-primary" : "hover:bg-accent/50";
 
   return (
-    <div
+    <Card
+      size="sm"
       role="button"
       tabIndex={0}
       onClick={onSelect}
       onKeyDown={(e) => e.key === "Enter" && onSelect()}
-      className={`px-3 py-2 cursor-pointer border-b border-border ${rowClass}`}
+      className={`bg-accent/50 cursor-pointer transition-colors ${rowClass}`}
     >
-      <div className="text-sm font-semibold text-foreground">{hook.event}</div>
-      <div className="text-sm mt-0.5 font-mono truncate text-muted-foreground">{hook.command}</div>
-      <div className="flex items-center gap-2 mt-1">
-        <Badge variant="secondary">{hook.hook_type}</Badge>
-        {hook.matcher && (
-          <span className="text-xs truncate text-muted-foreground">matcher: {hook.matcher}</span>
-        )}
-      </div>
-    </div>
+      <CardHeader>
+        <CardTitle>{hook.event}</CardTitle>
+        <CardDescription className="text-xs truncate font-mono">{hook.command}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Badge variant="secondary">{hook.hook_type}</Badge>
+          {hook.matcher && <span className="truncate">matcher: {hook.matcher}</span>}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -200,7 +206,7 @@ export function HooksTab({ claudePath }: Props) {
           placeholder="Filter hooks..."
           resultCount={filtered.length}
         />
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto p-2 space-y-2">
           <HookListBody
             loading={loading}
             filtered={filtered}

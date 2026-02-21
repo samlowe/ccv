@@ -4,6 +4,7 @@ use scanner::{
     ClaudeFolder, CommandEntry, HookConfig, PlanEntry, SessionEntry, SessionMessage, SkillEntry,
 };
 use std::path::PathBuf;
+use tauri::async_runtime;
 
 #[tauri::command]
 fn get_home_claude_path() -> Result<String, String> {
@@ -22,21 +23,27 @@ fn scan_claude_folder(path: String) -> Result<ClaudeFolder, String> {
 }
 
 #[tauri::command]
-fn list_sessions(path: String) -> Result<Vec<SessionEntry>, String> {
+async fn list_sessions(path: String) -> Result<Vec<SessionEntry>, String> {
     let path = PathBuf::from(&path);
-    scanner::list_sessions(&path).map_err(|e| e.to_string())
+    async_runtime::spawn_blocking(move || scanner::list_sessions(&path).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn load_session(path: String) -> Result<Vec<SessionMessage>, String> {
+async fn load_session(path: String) -> Result<Vec<SessionMessage>, String> {
     let path = PathBuf::from(&path);
-    scanner::load_session(&path).map_err(|e| e.to_string())
+    async_runtime::spawn_blocking(move || scanner::load_session(&path).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn list_skills(path: String) -> Result<Vec<SkillEntry>, String> {
+async fn list_skills(path: String) -> Result<Vec<SkillEntry>, String> {
     let path = PathBuf::from(&path);
-    scanner::list_skills(&path).map_err(|e| e.to_string())
+    async_runtime::spawn_blocking(move || scanner::list_skills(&path).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -45,21 +52,27 @@ fn read_file_content(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn list_plans(path: String) -> Result<Vec<PlanEntry>, String> {
+async fn list_plans(path: String) -> Result<Vec<PlanEntry>, String> {
     let path = PathBuf::from(&path);
-    scanner::list_plans(&path).map_err(|e| e.to_string())
+    async_runtime::spawn_blocking(move || scanner::list_plans(&path).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn list_hooks(path: String) -> Result<Vec<HookConfig>, String> {
+async fn list_hooks(path: String) -> Result<Vec<HookConfig>, String> {
     let path = PathBuf::from(&path);
-    scanner::list_hooks(&path).map_err(|e| e.to_string())
+    async_runtime::spawn_blocking(move || scanner::list_hooks(&path).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn list_commands(path: String) -> Result<Vec<CommandEntry>, String> {
+async fn list_commands(path: String) -> Result<Vec<CommandEntry>, String> {
     let path = PathBuf::from(&path);
-    scanner::list_commands(&path).map_err(|e| e.to_string())
+    async_runtime::spawn_blocking(move || scanner::list_commands(&path).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

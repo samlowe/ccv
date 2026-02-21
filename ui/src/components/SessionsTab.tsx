@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Copy } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -53,10 +53,11 @@ function SessionCard({ session, isSelected, onSelect, onCopyId }: SessionCardPro
 
   return (
     <Card
+      size="sm"
       onClick={() => onSelect(session)}
-      className={`py-4 cursor-pointer transition-colors ${cardClassName}`}
+      className={`cursor-pointer transition-colors ${cardClassName}`}
     >
-      <CardHeader className="pb-0">
+      <CardHeader>
         <div className="flex items-center justify-between gap-2">
           <CardTitle
             className="font-mono truncate text-sm max-w-[220px] overflow-hidden"
@@ -68,10 +69,10 @@ function SessionCard({ session, isSelected, onSelect, onCopyId }: SessionCardPro
             variant="ghost"
             size="sm"
             onClick={handleCopyClick}
-            className="h-6 p-2 text-xs shrink-0 hover:cursor-pointer hover:border"
+            className="p-1 hover:cursor-pointer hover:border"
             title="Copy session ID"
           >
-            <Copy className="h-3 w-3" />
+            <Copy className="h-2 w-2" />
           </Button>
         </div>
         <CardDescription className="truncate text-xs">{session.project}</CardDescription>
@@ -133,7 +134,12 @@ function SessionListBody({
   onCopyId,
 }: SessionListBodyProps) {
   if (loading) {
-    return <div className="p-4 text-sm text-center">Loading sessions...</div>;
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
+        <Loader2 className="h-5 w-5 animate-spin" />
+        <span>Loading sessions...</span>
+      </div>
+    );
   }
 
   if (filteredSessions.length === 0) {

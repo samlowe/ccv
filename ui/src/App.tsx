@@ -1,5 +1,5 @@
-import { Moon, Sun } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Loader2, Moon, Sun } from "lucide-react";
+import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -116,22 +116,54 @@ export default function App() {
   }, []);
 
   const effectivePath = folderInfo?.path || claudePath;
+  const deferredTab = useDeferredValue(activeTab);
+  const handleTabChange = (tab: string) => {
+    setActiveTab(tab as TabType);
+  };
+  const isTabPending = (tab: TabType) => tab === activeTab && deferredTab !== activeTab;
+  const renderTabLoading = (label: string) => (
+    <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
+      <Loader2 className="size-4 animate-spin" />
+      <span>{label}</span>
+    </div>
+  );
 
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-background text-foreground font-sans">
-      <Tabs
-        value={activeTab}
-        onValueChange={(v) => setActiveTab(v as TabType)}
-        className="flex flex-col h-full"
-      >
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="flex flex-col h-full">
         {/* Top Bar */}
         <div className="flex items-center gap-3 px-3 py-2 border-b shrink-0 bg-card border-border">
           <TabsList variant="line">
-            <TabsTrigger value="sessions">Sessions</TabsTrigger>
-            <TabsTrigger value="skills">Skills</TabsTrigger>
-            <TabsTrigger value="plans">Plans</TabsTrigger>
-            <TabsTrigger value="hooks">Hooks</TabsTrigger>
-            <TabsTrigger value="commands">Commands</TabsTrigger>
+            <TabsTrigger value="sessions">
+              Sessions
+              {isTabPending("sessions") && (
+                <Loader2 className="size-3 animate-spin text-muted-foreground" />
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="skills">
+              Skills
+              {isTabPending("skills") && (
+                <Loader2 className="size-3 animate-spin text-muted-foreground" />
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="plans">
+              Plans
+              {isTabPending("plans") && (
+                <Loader2 className="size-3 animate-spin text-muted-foreground" />
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="hooks">
+              Hooks
+              {isTabPending("hooks") && (
+                <Loader2 className="size-3 animate-spin text-muted-foreground" />
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="commands">
+              Commands
+              {isTabPending("commands") && (
+                <Loader2 className="size-3 animate-spin text-muted-foreground" />
+              )}
+            </TabsTrigger>
           </TabsList>
 
           <div className="flex-1" />
@@ -156,19 +188,39 @@ export default function App() {
 
         {/* Main content */}
         <TabsContent value="sessions" className="flex-1 overflow-hidden mt-0">
-          <SessionsTab claudePath={effectivePath} />
+          {deferredTab === "sessions" ? (
+            <SessionsTab claudePath={effectivePath} />
+          ) : (
+            renderTabLoading("Loading sessions...")
+          )}
         </TabsContent>
         <TabsContent value="skills" className="flex-1 overflow-hidden mt-0">
-          <SkillsTab claudePath={effectivePath} />
+          {deferredTab === "skills" ? (
+            <SkillsTab claudePath={effectivePath} />
+          ) : (
+            renderTabLoading("Loading skills...")
+          )}
         </TabsContent>
         <TabsContent value="plans" className="flex-1 overflow-hidden mt-0">
-          <PlansTab claudePath={effectivePath} />
+          {deferredTab === "plans" ? (
+            <PlansTab claudePath={effectivePath} />
+          ) : (
+            renderTabLoading("Loading plans...")
+          )}
         </TabsContent>
         <TabsContent value="hooks" className="flex-1 overflow-hidden mt-0">
-          <HooksTab claudePath={effectivePath} />
+          {deferredTab === "hooks" ? (
+            <HooksTab claudePath={effectivePath} />
+          ) : (
+            renderTabLoading("Loading hooks...")
+          )}
         </TabsContent>
         <TabsContent value="commands" className="flex-1 overflow-hidden mt-0">
-          <CommandsTab claudePath={effectivePath} />
+          {deferredTab === "commands" ? (
+            <CommandsTab claudePath={effectivePath} />
+          ) : (
+            renderTabLoading("Loading commands...")
+          )}
         </TabsContent>
       </Tabs>
     </div>

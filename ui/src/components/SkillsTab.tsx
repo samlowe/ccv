@@ -1,8 +1,11 @@
-import { useState, useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+
 import { listSkills } from "../hooks/useTauri";
-import { SearchFilter } from "./SearchFilter";
-import { MarkdownViewer } from "./MarkdownViewer";
 import type { SkillEntry } from "../types";
+import { MarkdownViewer } from "./MarkdownViewer";
+import { SearchFilter } from "./SearchFilter";
 
 interface Props {
   claudePath: string;
@@ -29,21 +32,27 @@ interface SkillListItemProps {
 }
 
 function SkillListItem({ skill, isSelected, onSelect }: SkillListItemProps) {
-  const rowClass = isSelected ? "bg-accent" : "bg-transparent hover:bg-accent/50";
+  const rowClass = isSelected ? "bg-accent border-primary" : "hover:bg-accent/50";
 
   return (
-    <div
+    <Card
+      size="sm"
       role="button"
       tabIndex={0}
       onClick={onSelect}
       onKeyDown={(e) => e.key === "Enter" && onSelect()}
-      className={`px-3 py-2 cursor-pointer border-b border-border ${rowClass}`}
+      className={`bg-accent/50 cursor-pointer transition-colors ${rowClass}`}
     >
-      <div className="text-sm font-semibold text-foreground">{skill.name}</div>
-      {skill.description && (
-        <div className="text-sm mt-0.5 truncate text-muted-foreground">{skill.description}</div>
-      )}
-    </div>
+      <CardHeader>
+        <CardTitle>{skill.name}</CardTitle>
+        {skill.description && (
+          <CardDescription className="text-xs truncate">{skill.description}</CardDescription>
+        )}
+      </CardHeader>
+      <CardContent>
+        <p className="text-xs text-muted-foreground truncate">{skill.path}</p>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -145,7 +154,7 @@ export function SkillsTab({ claudePath }: Props) {
           placeholder="Filter skills..."
           resultCount={filteredSkills.length}
         />
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto p-2 space-y-2">
           <SkillsListBody
             loading={loading}
             filteredSkills={filteredSkills}

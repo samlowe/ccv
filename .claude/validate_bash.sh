@@ -3,11 +3,11 @@
 
 read -r cmd
 
-# Check 1: Prevent direct pytest usage (pytest or python -m pytest)
-if echo "$cmd" | grep -qE "^(pytest|python -m pytest)"; then
-    echo "Use .venv/bin/pytest instead" >&2
-    exit 2
-fi
+# # Check 1: Prevent direct pytest usage (pytest or python -m pytest)
+# if echo "$cmd" | grep -qE "^(pytest|python -m pytest)"; then
+#     echo "Use .venv/bin/pytest instead" >&2
+#     exit 2
+# fi
 
 # Check 2: Prevent unnecessary cd to current directory
 if echo "$cmd" | grep -q "^cd /"; then
