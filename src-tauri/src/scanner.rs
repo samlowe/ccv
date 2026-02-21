@@ -91,11 +91,7 @@ pub struct CommandEntry {
 }
 
 pub fn scan_claude_folder(path: &Path) -> Result<ClaudeFolder, Box<dyn std::error::Error>> {
-    let claude_path = if path.ends_with(".claude") {
-        path.to_path_buf()
-    } else {
-        path.join(".claude")
-    };
+    let claude_path = path.to_path_buf();
 
     let projects_dir = claude_path.join("projects");
     let skills_dir = claude_path.join("skills");

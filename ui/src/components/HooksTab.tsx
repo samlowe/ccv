@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import hljs from "highlight.js";
+import "highlight.js/styles/github-dark.css";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -93,10 +95,31 @@ interface HookContentProps {
 }
 
 function HookContent({ hook, scriptContent }: HookContentProps) {
+  const highlightedScript = useMemo(() => {
+    if (!scriptContent) return null;
+    try {
+      return hljs.highlightAuto(scriptContent).value;
+    } catch {
+      return null;
+    }
+  }, [scriptContent]);
+
+  const highlightedHook = useMemo(() => {
+    if (scriptContent) return null;
+    try {
+      return hljs.highlight(JSON.stringify(hook, null, 2), { language: "json" }).value;
+    } catch {
+      return null;
+    }
+  }, [hook, scriptContent]);
+
   if (scriptContent) {
     return (
       <pre className="text-xs font-mono p-4 rounded overflow-x-auto bg-code-bg text-foreground">
-        {scriptContent}
+        <code
+          className="hljs"
+          dangerouslySetInnerHTML={{ __html: highlightedScript ?? scriptContent }}
+        />
       </pre>
     );
   }
@@ -105,7 +128,12 @@ function HookContent({ hook, scriptContent }: HookContentProps) {
     <div className="text-sm text-muted-foreground">
       <p className="mb-2">Hook configuration details:</p>
       <pre className="text-xs font-mono p-3 rounded bg-code-bg text-foreground">
-        {JSON.stringify(hook, null, 2)}
+        <code
+          className="hljs"
+          dangerouslySetInnerHTML={{
+            __html: highlightedHook ?? JSON.stringify(hook, null, 2),
+          }}
+        />
       </pre>
     </div>
   );

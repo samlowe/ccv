@@ -21,6 +21,7 @@ export default function App() {
   const [zoom, setZoom] = usePersistedState<number>("ccv-zoom", 100);
   const [activeTab, setActiveTab] = usePersistedState<TabType>("ccv-tab", "sessions");
   const [claudePath, setClaudePath] = usePersistedState<string>("ccv-claude-path", "");
+  const [recentPaths, setRecentPaths] = usePersistedState<string[]>("ccv-recent-paths", []);
   const [folderInfo, setFolderInfo] = useState<ClaudeFolder | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,12 +32,16 @@ export default function App() {
         const info = await scanClaudeFolder(path);
         setFolderInfo(info);
         setClaudePath(path);
+        setRecentPaths((prev) => {
+          const deduped = [path, ...prev.filter((p) => p !== path)];
+          return deduped.slice(0, 20);
+        });
       } catch (e) {
         setError(String(e));
         setFolderInfo(null);
       }
     },
-    [setClaudePath]
+    [setClaudePath, setRecentPaths]
   );
 
   useEffect(() => {
@@ -127,7 +132,11 @@ export default function App() {
           <div className="flex-1" />
 
           {/* Right side controls */}
-          <FolderSelector currentPath={effectivePath} onSelect={loadFolder} />
+          <FolderSelector
+            currentPath={effectivePath}
+            recentPaths={recentPaths}
+            onSelect={loadFolder}
+          />
           <ZoomControls zoom={zoom} onZoomChange={setZoom} />
           <Button
             variant="outline"
