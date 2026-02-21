@@ -1,0 +1,12 @@
+node_modules
+.env
+.env.local
+.env*
+!.env.local.example
+!.env.example
+secrets/
+build/
+dist/
+/data/
+.cache/
+.claude/backups/

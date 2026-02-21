@@ -138,7 +138,7 @@ export default function App() {
       >
         {/* Top Bar */}
         <div className="flex items-center gap-3 px-3 py-2 border-b shrink-0 bg-card border-border">
-          <TabsList className="h-10 p-1">
+          <TabsList variant="line">
             <TabsTrigger value="sessions">Sessions</TabsTrigger>
             <TabsTrigger value="skills">Skills</TabsTrigger>
             <TabsTrigger value="plans">Plans</TabsTrigger>
