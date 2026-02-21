@@ -1,35 +1,45 @@
 import * as React from "react";
-import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
-const badgeVariants = cva(
-  "inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-2",
-  {
-    variants: {
-      variant: {
-        default:
-          "border-transparent bg-[var(--accent)] text-[var(--accent-text)] shadow",
-        secondary:
-          "border-transparent bg-[var(--bg-tertiary)] text-[var(--text-secondary)]",
-        outline: "border-[var(--border)] text-[var(--text-secondary)]",
-        destructive:
-          "border-transparent bg-red-600 text-white shadow",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-    },
+export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
+  variant?: "default" | "secondary" | "outline" | "destructive";
+}
+
+const variantStyles: Record<string, React.CSSProperties> = {
+  default: {
+    backgroundColor: "var(--accent)",
+    color: "var(--accent-text)",
+    borderColor: "transparent",
   },
-);
+  secondary: {
+    backgroundColor: "var(--bg-tertiary)",
+    color: "var(--text-secondary)",
+    borderColor: "transparent",
+  },
+  outline: {
+    backgroundColor: "transparent",
+    color: "var(--text-secondary)",
+    borderColor: "var(--border)",
+  },
+  destructive: {
+    backgroundColor: "#dc2626",
+    color: "#ffffff",
+    borderColor: "transparent",
+  },
+};
 
-export interface BadgeProps
-  extends React.HTMLAttributes<HTMLDivElement>,
-    VariantProps<typeof badgeVariants> {}
-
-function Badge({ className, variant, ...props }: BadgeProps) {
+function Badge({ className, variant = "default", style, ...props }: BadgeProps) {
+  const themeStyle = variantStyles[variant] || {};
   return (
-    <div className={cn(badgeVariants({ variant }), className)} {...props} />
+    <div
+      className={cn(
+        "inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors",
+        className,
+      )}
+      style={{ ...themeStyle, ...style }}
+      {...props}
+    />
   );
 }
 
-export { Badge, badgeVariants };
+export { Badge };

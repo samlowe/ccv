@@ -1,8 +1,16 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
 
 @font-face {
   font-family: "JetBrains Mono";
   src: local("JetBrains Mono"), local("monospace");
+}
+
+@theme inline {
+  --radius: 0.5rem;
+  --color-ring: var(--accent);
 }
 
 * {
@@ -261,4 +269,34 @@ body {
   --frontmatter-border: #005fb8;
   --frontmatter-key: #0451a5;
   --frontmatter-value: #a31515;
+}
+
+/* shadcn tab trigger styling */
+[role="tab"] {
+  color: var(--text-secondary);
+  background: transparent;
+}
+
+[role="tab"][data-state="active"] {
+  color: var(--text-primary);
+  background-color: var(--tab-active-bg);
+  box-shadow:
+    0 1px 3px 0 rgba(0, 0, 0, 0.1),
+    0 1px 2px -1px rgba(0, 0, 0, 0.1);
+}
+
+[role="tab"]:hover:not([data-state="active"]) {
+  color: var(--text-primary);
+  background-color: var(--bg-hover);
+}
+
+/* shadcn select content portal styling */
+[data-radix-popper-content-wrapper] {
+  z-index: 50 !important;
+}
+
+/* shadcn input focus ring */
+input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--accent);
 }

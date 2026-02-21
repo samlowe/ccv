@@ -5,6 +5,18 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 use walkdir::WalkDir;
 
+/// Safely truncate a string at a character boundary
+fn safe_truncate(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ClaudeFolder {
     pub path: String,
@@ -225,7 +237,7 @@ fn parse_session_summary(
 
                     if !text.is_empty() {
                         let truncated = if text.len() > 200 {
-                            format!("{}...", &text[..200])
+                            format!("{}...", safe_truncate(&text, 200))
                         } else {
                             text
                         };
@@ -330,7 +342,7 @@ pub fn load_session(
                                     let s = serde_json::to_string_pretty(input)
                                         .unwrap_or_default();
                                     if s.len() > 500 {
-                                        format!("{}...", &s[..500])
+                                        format!("{}...", safe_truncate(&s, 500))
                                     } else {
                                         s
                                     }
@@ -362,7 +374,7 @@ pub fn load_session(
 
                                 if !result_content.is_empty() {
                                     let truncated = if result_content.len() > 1000 {
-                                        format!("{}...", &result_content[..1000])
+                                        format!("{}...", safe_truncate(&result_content, 1000))
                                     } else {
                                         result_content
                                     };
