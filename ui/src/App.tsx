@@ -3,6 +3,7 @@ import { useCallback, useDeferredValue, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
 import { CommandsTab } from "./components/CommandsTab";
 import { FolderSelector } from "./components/FolderSelector";
 import { HooksTab } from "./components/HooksTab";
@@ -219,9 +220,9 @@ export default function App() {
             >
               <X className="size-4" />
             </Button>
-            <img src="/app-icon.png" alt="CCV" className="size-16 mx-auto mb-3" />
+            <img src="/app-icon.png" alt="CCV" className="size-48 mx-auto mb-3" />
             <h2 className="text-lg font-semibold">Claude Code Viewer</h2>
-            <p className="text-sm text-muted-foreground mt-1">v0.2.5</p>
+            <p className="text-sm text-muted-foreground mt-1">v0.2.6</p>
           </div>
         </div>
       )}
