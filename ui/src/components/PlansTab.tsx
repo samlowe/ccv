@@ -161,18 +161,29 @@ export function PlansTab({ claudePath }: Props) {
 
   useEffect(() => {
     if (!claudePath) return;
-    setLoading(true);
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) setLoading(true);
+    });
     listPlans(claudePath)
-      .then(setPlans)
-      .catch(() => setPlans([]))
-      .finally(() => setLoading(false));
+      .then((entries) => {
+        if (cancelled) return;
+        setPlans(entries);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPlans([]);
+      })
+      .finally(() => {
+        if (cancelled) return;
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [claudePath]);
 
   const filteredPlans = useMemo(() => filterPlans(plans, filter), [plans, filter]);
-
-  useEffect(() => {
-    setPage(0);
-  }, [filter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredPlans.length / PAGE_SIZE));
   const paginatedPlans = useMemo(() => {
@@ -182,13 +193,17 @@ export function PlansTab({ claudePath }: Props) {
 
   const goToPrevPage = () => setPage((p) => Math.max(0, p - 1));
   const goToNextPage = () => setPage((p) => Math.min(totalPages - 1, p + 1));
+  const handleFilterChange = (value: string) => {
+    setFilter(value);
+    setPage(0);
+  };
 
   return (
     <div className="flex h-full">
       <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
         <SearchFilter
           value={filter}
-          onChange={setFilter}
+          onChange={handleFilterChange}
           placeholder="Filter plans..."
           resultCount={filteredPlans.length}
         />

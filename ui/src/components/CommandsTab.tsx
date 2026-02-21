@@ -114,11 +114,26 @@ export function CommandsTab({ claudePath }: Props) {
 
   useEffect(() => {
     if (!claudePath) return;
-    setLoading(true);
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) setLoading(true);
+    });
     listCommands(claudePath)
-      .then(setCommands)
-      .catch(() => setCommands([]))
-      .finally(() => setLoading(false));
+      .then((entries) => {
+        if (cancelled) return;
+        setCommands(entries);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCommands([]);
+      })
+      .finally(() => {
+        if (cancelled) return;
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [claudePath]);
 
   const filtered = useMemo(() => filterCommands(commands, filter), [commands, filter]);

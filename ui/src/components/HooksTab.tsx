@@ -153,11 +153,26 @@ export function HooksTab({ claudePath }: Props) {
 
   useEffect(() => {
     if (!claudePath) return;
-    setLoading(true);
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) setLoading(true);
+    });
     listHooks(claudePath)
-      .then(setHooks)
-      .catch(() => setHooks([]))
-      .finally(() => setLoading(false));
+      .then((entries) => {
+        if (cancelled) return;
+        setHooks(entries);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setHooks([]);
+      })
+      .finally(() => {
+        if (cancelled) return;
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [claudePath]);
 
   const filtered = useMemo(() => filterHooks(hooks, filter), [hooks, filter]);

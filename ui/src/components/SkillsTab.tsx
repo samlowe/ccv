@@ -112,11 +112,26 @@ export function SkillsTab({ claudePath }: Props) {
 
   useEffect(() => {
     if (!claudePath) return;
-    setLoading(true);
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) setLoading(true);
+    });
     listSkills(claudePath)
-      .then(setSkills)
-      .catch(() => setSkills([]))
-      .finally(() => setLoading(false));
+      .then((entries) => {
+        if (cancelled) return;
+        setSkills(entries);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setSkills([]);
+      })
+      .finally(() => {
+        if (cancelled) return;
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [claudePath]);
 
   const filteredSkills = useMemo(() => filterSkills(skills, filter), [skills, filter]);
