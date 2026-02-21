@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import hljs from "highlight.js";
-import "highlight.js/styles/github-dark.css";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -115,7 +114,10 @@ function HookContent({ hook, scriptContent }: HookContentProps) {
 
   if (scriptContent) {
     return (
-      <pre className="text-xs font-mono p-4 rounded overflow-x-auto bg-code-bg text-foreground">
+      <pre
+        className="text-xs font-mono p-4 rounded overflow-x-auto"
+        style={{ backgroundColor: "var(--md-code-bg)", color: "var(--md-foreground)" }}
+      >
         <code
           className="hljs"
           dangerouslySetInnerHTML={{ __html: highlightedScript ?? scriptContent }}
@@ -127,7 +129,10 @@ function HookContent({ hook, scriptContent }: HookContentProps) {
   return (
     <div className="text-sm text-muted-foreground">
       <p className="mb-2">Hook configuration details:</p>
-      <pre className="text-xs font-mono p-3 rounded bg-code-bg text-foreground">
+      <pre
+        className="text-xs font-mono p-3 rounded"
+        style={{ backgroundColor: "var(--md-code-bg)", color: "var(--md-foreground)" }}
+      >
         <code
           className="hljs"
           dangerouslySetInnerHTML={{

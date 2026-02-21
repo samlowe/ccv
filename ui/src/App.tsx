@@ -1,4 +1,4 @@
-import { Loader2, Moon, Sun } from "lucide-react";
+import { Info, Loader2, Moon, Sun, X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,7 @@ export default function App() {
   const [recentPaths, setRecentPaths] = usePersistedState<string[]>("ccv-recent-paths", []);
   const [folderInfo, setFolderInfo] = useState<ClaudeFolder | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   const loadFolder = useCallback(
     async (path: string) => {
@@ -148,6 +149,15 @@ export default function App() {
             {uiTheme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
           </Button>
           <ThemeSelector theme={theme} onThemeChange={setTheme} />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setAboutOpen(true)}
+            title="About"
+            className="px-1.5"
+          >
+            <Info className="size-4" />
+          </Button>
         </div>
 
         {/* Error display */}
@@ -190,6 +200,31 @@ export default function App() {
           )}
         </TabsContent>
       </Tabs>
+
+      {/* About modal */}
+      {aboutOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+          onClick={() => setAboutOpen(false)}
+        >
+          <div
+            className="relative rounded-lg border bg-card p-6 shadow-lg max-w-xs w-full text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setAboutOpen(false)}
+              className="absolute top-2 right-2 px-1.5"
+            >
+              <X className="size-4" />
+            </Button>
+            <img src="/app-icon.png" alt="CCV" className="size-16 mx-auto mb-3" />
+            <h2 className="text-lg font-semibold">Claude Code Viewer</h2>
+            <p className="text-sm text-muted-foreground mt-1">v0.2.5</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
