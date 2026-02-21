@@ -1,4 +1,5 @@
 import ReactMarkdown from "react-markdown";
+import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
 
 interface FrontmatterData {
@@ -75,6 +76,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
       <div className="markdown-body">
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
+          rehypePlugins={[rehypeHighlight]}
           components={{
             h1: ({ children }) => (
               <h1
@@ -128,11 +130,13 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
               </a>
             ),
             code: ({ className, children }) => {
-              const isBlock = className?.includes("language-");
+              const isBlock = className?.includes("language-") || className?.includes("hljs");
               if (isBlock) {
                 return (
                   <code
-                    className="block p-3 rounded text-xs font-mono overflow-x-auto my-2"
+                    className={`block p-3 rounded text-xs font-mono overflow-x-auto my-2 ${
+                      className || ""
+                    }`}
                     style={{
                       backgroundColor: "var(--md-code-bg)",
                       color: "var(--md-foreground)",
@@ -144,7 +148,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
               }
               return (
                 <code
-                  className="px-1 py-0.5 rounded text-xs font-mono"
+                  className={`px-1 py-0.5 rounded text-xs font-mono ${className || ""}`}
                   style={{
                     backgroundColor: "var(--md-code-bg)",
                     color: "var(--md-primary)",
