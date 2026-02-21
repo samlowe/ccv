@@ -1,11 +1,8 @@
 import { Loader2, Moon, Sun } from "lucide-react";
-import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PhysicalSize } from "@tauri-apps/api/dpi";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-
 import { CommandsTab } from "./components/CommandsTab";
 import { FolderSelector } from "./components/FolderSelector";
 import { HooksTab } from "./components/HooksTab";
@@ -75,45 +72,6 @@ export default function App() {
       document.documentElement.style.fontSize = "";
     };
   }, [zoom]);
-
-  // Persist window size across restarts
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    const win = getCurrentWindow();
-
-    // Restore saved size on startup
-    try {
-      const saved = localStorage.getItem("ccv-window-size");
-      if (saved) {
-        const { width, height } = JSON.parse(saved);
-        if (width > 200 && height > 200) {
-          win.setSize(new PhysicalSize(width, height)).catch(() => {});
-        }
-      }
-    } catch {
-      // ignore
-    }
-
-    // Listen for resize and save (debounced)
-    const unlisten = win.onResized(({ payload: size }) => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(() => {
-        try {
-          localStorage.setItem(
-            "ccv-window-size",
-            JSON.stringify({ width: size.width, height: size.height })
-          );
-        } catch {
-          // ignore
-        }
-      }, 500);
-    });
-
-    return () => {
-      unlisten.then((fn) => fn());
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    };
-  }, []);
 
   const effectivePath = folderInfo?.path || claudePath;
   const deferredTab = useDeferredValue(activeTab);
