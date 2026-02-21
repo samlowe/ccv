@@ -54,12 +54,7 @@ export function FolderSelector({ currentPath, onSelect }: Props) {
 
   return (
     <div className="flex items-center gap-1">
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={handleBrowse}
-        title="Browse for folder"
-      >
+      <Button variant="outline" size="sm" onClick={handleBrowse} title="Browse for folder">
         Browse
       </Button>
       <Button

@@ -61,10 +61,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
                   >
                     {key}:
                   </td>
-                  <td
-                    className="py-0.5 text-sm"
-                    style={{ color: "var(--md-frontmatter-value)" }}
-                  >
+                  <td className="py-0.5 text-sm" style={{ color: "var(--md-frontmatter-value)" }}>
                     {value}
                   </td>
                 </tr>
@@ -102,10 +99,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
               </h2>
             ),
             h3: ({ children }) => (
-              <h3
-                className="text-lg font-bold mt-4 mb-2"
-                style={{ color: "var(--md-foreground)" }}
-              >
+              <h3 className="text-lg font-bold mt-4 mb-2" style={{ color: "var(--md-foreground)" }}>
                 {children}
               </h3>
             ),
@@ -118,10 +112,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
               </h4>
             ),
             p: ({ children }) => (
-              <p
-                className="text-sm"
-                style={{ color: "var(--md-foreground)" }}
-              >
+              <p className="text-sm" style={{ color: "var(--md-foreground)" }}>
                 {children}
               </p>
             ),
@@ -172,10 +163,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
               </pre>
             ),
             ul: ({ children }) => (
-              <ul
-                className="my-2 ml-5 list-disc text-sm"
-                style={{ color: "var(--md-foreground)" }}
-              >
+              <ul className="my-2 ml-5 list-disc text-sm" style={{ color: "var(--md-foreground)" }}>
                 {children}
               </ul>
             ),
@@ -232,16 +220,9 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
                 {children}
               </td>
             ),
-            hr: () => (
-              <hr
-                className="my-4"
-                style={{ borderColor: "var(--md-border)" }}
-              />
-            ),
+            hr: () => <hr className="my-4" style={{ borderColor: "var(--md-border)" }} />,
             strong: ({ children }) => (
-              <strong style={{ color: "var(--md-foreground)" }}>
-                {children}
-              </strong>
+              <strong style={{ color: "var(--md-foreground)" }}>{children}</strong>
             ),
             em: ({ children }) => (
               <em style={{ color: "var(--md-muted-foreground)" }}>{children}</em>

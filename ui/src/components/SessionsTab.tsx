@@ -2,13 +2,7 @@ import { ChevronLeft, ChevronRight, Copy } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { listSessions, loadSession } from "../hooks/useTauri";
 import type { SessionEntry, SessionMessage } from "../types";
@@ -17,15 +11,193 @@ import { SearchFilter } from "./SearchFilter";
 
 const PAGE_SIZE = 50;
 
+function formatSessionDate(ts: string | null): string {
+  if (!ts) return "";
+  try {
+    const d = new Date(ts);
+    return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  } catch {
+    return ts;
+  }
+}
+
+function formatByteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)}KB`;
+  return `${(bytes / 1048576).toFixed(1)}MB`;
+}
+
+function sessionMatchesFilter(session: SessionEntry, query: string): boolean {
+  const lower = query.toLowerCase();
+  return (
+    session.id.toLowerCase().includes(lower) ||
+    session.project.toLowerCase().includes(lower) ||
+    (session.first_message?.toLowerCase().includes(lower) ?? false)
+  );
+}
+
+interface SessionCardProps {
+  session: SessionEntry;
+  isSelected: boolean;
+  onSelect: (session: SessionEntry) => void;
+  onCopyId: (id: string) => void;
+}
+
+function SessionCard({ session, isSelected, onSelect, onCopyId }: SessionCardProps) {
+  const cardClassName = isSelected ? "bg-accent border-primary" : "hover:bg-accent/50";
+
+  function handleCopyClick(e: React.MouseEvent) {
+    e.stopPropagation();
+    onCopyId(session.id);
+  }
+
+  return (
+    <Card
+      onClick={() => onSelect(session)}
+      className={`py-4 cursor-pointer transition-colors ${cardClassName}`}
+    >
+      <CardHeader className="pb-0">
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle
+            className="font-mono truncate text-sm max-w-[220px] overflow-hidden"
+            title={session.id}
+          >
+            {session.id}
+          </CardTitle>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleCopyClick}
+            className="h-6 p-2 text-xs shrink-0 hover:cursor-pointer hover:border"
+            title="Copy session ID"
+          >
+            <Copy className="h-3 w-3" />
+          </Button>
+        </div>
+        <CardDescription className="truncate text-xs">{session.project}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="text-xs truncate italic">{session.first_message || "(no preview)"}</div>
+        <div className="flex items-center gap-1 mt-1.5 text-xs">
+          <span>{formatSessionDate(session.timestamp)}</span>
+          <span>·</span>
+          <span>{session.message_count} msgs</span>
+          <span>·</span>
+          <span>{formatByteSize(session.size_bytes)}</span>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+interface PaginationBarProps {
+  currentPage: number;
+  totalPages: number;
+  onPrevious: () => void;
+  onNext: () => void;
+}
+
+function PaginationBar({ currentPage, totalPages, onPrevious, onNext }: PaginationBarProps) {
+  if (totalPages <= 1) return null;
+
+  return (
+    <div className="flex items-center justify-between px-3 py-2 border-t shrink-0">
+      <Button variant="ghost" size="sm" onClick={onPrevious} disabled={currentPage === 0}>
+        <ChevronLeft className="h-4 w-4" />
+      </Button>
+      <span className="text-xs">
+        {currentPage + 1} / {totalPages}
+      </span>
+      <Button variant="ghost" size="sm" onClick={onNext} disabled={currentPage >= totalPages - 1}>
+        <ChevronRight className="h-4 w-4" />
+      </Button>
+    </div>
+  );
+}
+
+interface SessionListBodyProps {
+  loading: boolean;
+  filteredSessions: SessionEntry[];
+  paginatedSessions: SessionEntry[];
+  selectedSession: SessionEntry | null;
+  onSelectSession: (session: SessionEntry) => void;
+  onCopyId: (id: string) => void;
+}
+
+function SessionListBody({
+  loading,
+  filteredSessions,
+  paginatedSessions,
+  selectedSession,
+  onSelectSession,
+  onCopyId,
+}: SessionListBodyProps) {
+  if (loading) {
+    return <div className="p-4 text-sm text-center">Loading sessions...</div>;
+  }
+
+  if (filteredSessions.length === 0) {
+    return <div className="p-4 text-sm text-center">No sessions found</div>;
+  }
+
+  return (
+    <>
+      {paginatedSessions.map((session) => (
+        <SessionCard
+          key={session.id}
+          session={session}
+          isSelected={selectedSession?.id === session.id}
+          onSelect={onSelectSession}
+          onCopyId={onCopyId}
+        />
+      ))}
+    </>
+  );
+}
+
+interface MainContentProps {
+  selectedSession: SessionEntry | null;
+  messages: SessionMessage[];
+  loadingMessages: boolean;
+}
+
+function SessionChatArea({ loading, messages }: { loading: boolean; messages: SessionMessage[] }) {
+  if (loading) {
+    return <div className="p-4 text-sm text-center">Loading session...</div>;
+  }
+  return <ChatView messages={messages} />;
+}
+
+function MainContent({ selectedSession, messages, loadingMessages }: MainContentProps) {
+  if (!selectedSession) {
+    return (
+      <div className="flex items-center justify-center h-full text-sm">
+        Select a session to view
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="px-4 py-2 border-b flex items-center gap-3 shrink-0">
+        <span className="text-sm font-mono">{selectedSession.id}</span>
+        <span className="text-sm">{selectedSession.project}</span>
+        <span className="text-sm">{formatSessionDate(selectedSession.timestamp)}</span>
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        <SessionChatArea loading={loadingMessages} messages={messages} />
+      </div>
+    </>
+  );
+}
+
 interface Props {
   claudePath: string;
 }
 
 export function SessionsTab({ claudePath }: Props) {
   const [sessions, setSessions] = useState<SessionEntry[]>([]);
-  const [selectedSession, setSelectedSession] = useState<SessionEntry | null>(
-    null,
-  );
+  const [selectedSession, setSelectedSession] = useState<SessionEntry | null>(null);
   const [messages, setMessages] = useState<SessionMessage[]>([]);
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
@@ -41,6 +213,22 @@ export function SessionsTab({ claudePath }: Props) {
       .finally(() => setLoading(false));
   }, [claudePath]);
 
+  useEffect(() => {
+    setPage(0);
+  }, [filter]);
+
+  const filteredSessions = useMemo(() => {
+    const trimmed = filter.trim();
+    if (!trimmed) return sessions;
+    return sessions.filter((s) => sessionMatchesFilter(s, trimmed));
+  }, [sessions, filter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredSessions.length / PAGE_SIZE));
+  const paginatedSessions = useMemo(() => {
+    const start = page * PAGE_SIZE;
+    return filteredSessions.slice(start, start + PAGE_SIZE);
+  }, [filteredSessions, page]);
+
   async function handleSelectSession(session: SessionEntry) {
     setSelectedSession(session);
     setLoadingMessages(true);
@@ -54,173 +242,50 @@ export function SessionsTab({ claudePath }: Props) {
     }
   }
 
-  const filtered = useMemo(() => {
-    if (!filter.trim()) return sessions;
-    const lower = filter.toLowerCase();
-    return sessions.filter(
-      (s) =>
-        s.id.toLowerCase().includes(lower) ||
-        s.project.toLowerCase().includes(lower) ||
-        (s.first_message?.toLowerCase().includes(lower) ?? false),
-    );
-  }, [sessions, filter]);
-
-  // Reset page when filter changes
-  useEffect(() => {
-    setPage(0);
-  }, [filter]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const paginated = useMemo(() => {
-    const start = page * PAGE_SIZE;
-    return filtered.slice(start, start + PAGE_SIZE);
-  }, [filtered, page]);
-
-  function formatDate(ts: string | null): string {
-    if (!ts) return "";
-    try {
-      const d = new Date(ts);
-      return (
-        d.toLocaleDateString() +
-        " " +
-        d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-      );
-    } catch {
-      return ts;
-    }
-  }
-
-  function formatSize(bytes: number): string {
-    if (bytes < 1024) return `${bytes}B`;
-    if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)}KB`;
-    return `${(bytes / 1048576).toFixed(1)}MB`;
-  }
-
-  function copyId(id: string) {
+  function handleCopyId(id: string) {
     navigator.clipboard.writeText(id);
+  }
+
+  function goToPreviousPage() {
+    setPage((p) => Math.max(0, p - 1));
+  }
+
+  function goToNextPage() {
+    setPage((p) => Math.min(totalPages - 1, p + 1));
   }
 
   return (
     <div className="flex h-full">
-      {/* Session list sidebar */}
       <div className="w-80 shrink-0 flex flex-col border-r overflow-hidden">
         <SearchFilter
           value={filter}
           onChange={setFilter}
           placeholder="Filter sessions..."
-          resultCount={filtered.length}
+          resultCount={filteredSessions.length}
         />
         <div className="flex-1 overflow-y-auto p-2 space-y-2">
-          {loading && (
-            <div className="p-4 text-sm text-center">Loading sessions...</div>
-          )}
-          {!loading && filtered.length === 0 && (
-            <div className="p-4 text-sm text-center">No sessions found</div>
-          )}
-          {paginated.map((session) => {
-            const isSelected = selectedSession?.id === session.id;
-            return (
-              <Card
-                key={session.id}
-                onClick={() => handleSelectSession(session)}
-                className={`cursor-pointer transition-colors ${
-                  isSelected ? "bg-accent border-primary" : "hover:bg-accent/50"
-                }`}
-              >
-                <CardHeader className="pb-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <CardTitle
-                      className="font-mono truncate text-sm max-w-[220px] overflow-hidden"
-                      title={session.id}
-                    >
-                      {session.id}
-                    </CardTitle>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        copyId(session.id);
-                      }}
-                      className="h-6 p-2 text-xs shrink-0 hover:cursor-pointer hover:border"
-                      title="Copy session ID"
-                    >
-                      <Copy className="h-3 w-3" />
-                    </Button>
-                  </div>
-                  <CardDescription className="truncate text-xs">
-                    {session.project}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-xs truncate">
-                    {session.first_message || "(no preview)"}
-                  </div>
-                  <div className="flex items-center gap-2 mt-1.5 text-xs">
-                    <span>{formatDate(session.timestamp)}</span>
-                    <span>·</span>
-                    <span>{session.message_count} msgs</span>
-                    <span>·</span>
-                    <span>{formatSize(session.size_bytes)}</span>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+          <SessionListBody
+            loading={loading}
+            filteredSessions={filteredSessions}
+            paginatedSessions={paginatedSessions}
+            selectedSession={selectedSession}
+            onSelectSession={handleSelectSession}
+            onCopyId={handleCopyId}
+          />
         </div>
-
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between px-3 py-2 border-t shrink-0">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-              disabled={page === 0}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <span className="text-xs">
-              {page + 1} / {totalPages}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              disabled={page >= totalPages - 1}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
+        <PaginationBar
+          currentPage={page}
+          totalPages={totalPages}
+          onPrevious={goToPreviousPage}
+          onNext={goToNextPage}
+        />
       </div>
-
-      {/* Main content - chat view */}
       <div className="flex-1 overflow-hidden flex flex-col">
-        {selectedSession ? (
-          <>
-            <div className="px-4 py-2 border-b flex items-center gap-3 shrink-0">
-              <span className="text-sm font-mono">{selectedSession.id}</span>
-              <span className="text-sm">{selectedSession.project}</span>
-              <span className="text-sm">
-                {formatDate(selectedSession.timestamp)}
-              </span>
-            </div>
-            <div className="flex-1 overflow-y-auto">
-              {loadingMessages ? (
-                <div className="p-4 text-sm text-center">
-                  Loading session...
-                </div>
-              ) : (
-                <ChatView messages={messages} />
-              )}
-            </div>
-          </>
-        ) : (
-          <div className="flex items-center justify-center h-full text-sm">
-            Select a session to view
-          </div>
-        )}
+        <MainContent
+          selectedSession={selectedSession}
+          messages={messages}
+          loadingMessages={loadingMessages}
+        />
       </div>
     </div>
   );

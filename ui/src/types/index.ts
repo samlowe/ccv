@@ -63,12 +63,7 @@ export interface CommandEntry {
   description: string | null;
 }
 
-export type TabType =
-  | "sessions"
-  | "skills"
-  | "plans"
-  | "hooks"
-  | "commands";
+export type TabType = "sessions" | "skills" | "plans" | "hooks" | "commands";
 
 export type ThemeName =
   | "github-light"

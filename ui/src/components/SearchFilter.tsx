@@ -18,9 +18,7 @@ export function SearchFilter({ value, onChange, placeholder, resultCount }: Prop
         className="text-sm"
       />
       {resultCount !== undefined && (
-        <span className="text-sm whitespace-nowrap text-muted-foreground">
-          {resultCount} items
-        </span>
+        <span className="text-sm whitespace-nowrap text-muted-foreground">{resultCount} items</span>
       )}
     </div>
   );

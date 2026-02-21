@@ -9,9 +9,7 @@ interface Props {
 
 export function ChatView({ messages }: Props) {
   if (messages.length === 0) {
-    return (
-      <div className="p-4 text-sm text-center">No messages in this session</div>
-    );
+    return <div className="p-4 text-sm text-center">No messages in this session</div>;
   }
 
   return (
@@ -61,9 +59,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
               ? "Tool Result"
               : message.role}
         </span>
-        {message.timestamp && (
-          <span className="text-xs">{formatTime(message.timestamp)}</span>
-        )}
+        {message.timestamp && <span className="text-xs">{formatTime(message.timestamp)}</span>}
       </div>
 
       {/* Content */}
@@ -96,9 +92,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
-              p: ({ children }) => (
-                <p style={{ color: "var(--md-foreground)" }}>{children}</p>
-              ),
+              p: ({ children }) => <p style={{ color: "var(--md-foreground)" }}>{children}</p>,
               code: ({ className, children }) => {
                 const isBlock = className?.includes("language-");
                 if (isBlock) {
@@ -140,26 +134,17 @@ function MessageBubble({ message }: { message: SessionMessage }) {
                 </a>
               ),
               ul: ({ children }) => (
-                <ul
-                  className="ml-5 list-disc"
-                  style={{ color: "var(--md-foreground)" }}
-                >
+                <ul className="ml-5 list-disc" style={{ color: "var(--md-foreground)" }}>
                   {children}
                 </ul>
               ),
               ol: ({ children }) => (
-                <ol
-                  className="ml-5 list-decimal"
-                  style={{ color: "var(--md-foreground)" }}
-                >
+                <ol className="ml-5 list-decimal" style={{ color: "var(--md-foreground)" }}>
                   {children}
                 </ol>
               ),
               strong: ({ children }) => (
-                <strong
-                  className="font-semibold"
-                  style={{ color: "var(--md-foreground)" }}
-                >
+                <strong className="font-semibold" style={{ color: "var(--md-foreground)" }}>
                   {children}
                 </strong>
               ),

@@ -19,23 +19,11 @@ import { getHomeClaudePath, scanClaudeFolder } from "./hooks/useTauri";
 import type { ClaudeFolder, TabType, ThemeName } from "./types";
 
 export default function App() {
-  const [uiTheme, setUiTheme] = usePersistedState<"light" | "dark">(
-    "ccv-ui-theme",
-    "dark",
-  );
-  const [theme, setTheme] = usePersistedState<ThemeName>(
-    "ccv-markdown-theme",
-    "github-dark",
-  );
+  const [uiTheme, setUiTheme] = usePersistedState<"light" | "dark">("ccv-ui-theme", "dark");
+  const [theme, setTheme] = usePersistedState<ThemeName>("ccv-markdown-theme", "github-dark");
   const [zoom, setZoom] = usePersistedState<number>("ccv-zoom", 100);
-  const [activeTab, setActiveTab] = usePersistedState<TabType>(
-    "ccv-tab",
-    "sessions",
-  );
-  const [claudePath, setClaudePath] = usePersistedState<string>(
-    "ccv-claude-path",
-    "",
-  );
+  const [activeTab, setActiveTab] = usePersistedState<TabType>("ccv-tab", "sessions");
+  const [claudePath, setClaudePath] = usePersistedState<string>("ccv-claude-path", "");
   const [folderInfo, setFolderInfo] = useState<ClaudeFolder | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,7 +39,7 @@ export default function App() {
         setFolderInfo(null);
       }
     },
-    [setClaudePath],
+    [setClaudePath]
   );
 
   useEffect(() => {
@@ -113,7 +101,7 @@ export default function App() {
         try {
           localStorage.setItem(
             "ccv-window-size",
-            JSON.stringify({ width: size.width, height: size.height }),
+            JSON.stringify({ width: size.width, height: size.height })
           );
         } catch {
           // ignore
@@ -158,11 +146,7 @@ export default function App() {
             title={`Switch to ${uiTheme === "dark" ? "light" : "dark"} mode`}
             className="gap-1.5"
           >
-            {uiTheme === "dark" ? (
-              <Sun className="size-4" />
-            ) : (
-              <Moon className="size-4" />
-            )}
+            {uiTheme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
           </Button>
           <ThemeSelector theme={theme} onThemeChange={setTheme} />
         </div>

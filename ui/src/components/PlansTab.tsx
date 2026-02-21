@@ -12,6 +12,146 @@ interface Props {
   claudePath: string;
 }
 
+function planMatchesFilter(plan: PlanEntry, query: string): boolean {
+  const lower = query.toLowerCase();
+  return plan.name.toLowerCase().includes(lower) || plan.content.toLowerCase().includes(lower);
+}
+
+function filterPlans(plans: PlanEntry[], filter: string): PlanEntry[] {
+  if (!filter.trim()) return plans;
+  return plans.filter((p) => planMatchesFilter(p, filter));
+}
+
+function formatPlanDate(ts: string | null): string {
+  if (!ts) return "";
+  try {
+    const d = new Date(ts);
+    return [
+      d.toLocaleDateString(),
+      d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    ].join(" ");
+  } catch {
+    return ts;
+  }
+}
+
+function planPreviewLine(content: string, maxLen: number): string {
+  const first = content.split("\n")[0]?.slice(0, maxLen);
+  return first || "(empty)";
+}
+
+interface PlanListItemProps {
+  plan: PlanEntry;
+  isSelected: boolean;
+  onSelect: () => void;
+}
+
+function PlanListItem({ plan, isSelected, onSelect }: PlanListItemProps) {
+  const rowClass = isSelected ? "bg-accent" : "bg-transparent hover:bg-accent/50";
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onSelect}
+      onKeyDown={(e) => e.key === "Enter" && onSelect()}
+      className={`px-3 py-2 cursor-pointer border-b border-border ${rowClass}`}
+    >
+      <div className="text-sm font-semibold text-foreground">{plan.name}</div>
+      <div className="text-xs mt-0.5 text-muted-foreground">{formatPlanDate(plan.modified)}</div>
+      <div className="text-sm mt-0.5 truncate text-muted-foreground">
+        {planPreviewLine(plan.content, 80)}
+      </div>
+    </div>
+  );
+}
+
+interface PlansListBodyProps {
+  loading: boolean;
+  paginatedPlans: PlanEntry[];
+  selectedPlan: PlanEntry | null;
+  onSelectPlan: (plan: PlanEntry) => void;
+}
+
+function PlansListBody({
+  loading,
+  paginatedPlans,
+  selectedPlan,
+  onSelectPlan,
+}: PlansListBodyProps) {
+  if (loading) {
+    return <div className="p-4 text-sm text-center text-muted-foreground">Loading plans...</div>;
+  }
+
+  if (paginatedPlans.length === 0) {
+    return <div className="p-4 text-sm text-center text-muted-foreground">No plans found</div>;
+  }
+
+  return (
+    <>
+      {paginatedPlans.map((plan) => (
+        <PlanListItem
+          key={plan.path}
+          plan={plan}
+          isSelected={selectedPlan?.path === plan.path}
+          onSelect={() => onSelectPlan(plan)}
+        />
+      ))}
+    </>
+  );
+}
+
+interface PlansPaginationProps {
+  page: number;
+  totalPages: number;
+  onPrev: () => void;
+  onNext: () => void;
+}
+
+function PlansPagination({ page, totalPages, onPrev, onNext }: PlansPaginationProps) {
+  if (totalPages <= 1) return null;
+
+  return (
+    <div className="flex items-center justify-between px-3 py-2 border-t shrink-0 border-border">
+      <Button variant="ghost" size="sm" onClick={onPrev} disabled={page === 0}>
+        <ChevronLeft className="h-4 w-4" />
+      </Button>
+      <span className="text-xs text-muted-foreground">
+        {page + 1} / {totalPages}
+      </span>
+      <Button variant="ghost" size="sm" onClick={onNext} disabled={page >= totalPages - 1}>
+        <ChevronRight className="h-4 w-4" />
+      </Button>
+    </div>
+  );
+}
+
+interface PlanDetailPanelProps {
+  plan: PlanEntry | null;
+}
+
+function PlanDetailPanel({ plan }: PlanDetailPanelProps) {
+  if (!plan) {
+    return (
+      <div className="flex items-center justify-center h-full text-sm text-muted-foreground">
+        Select a plan to view
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="px-4 py-2 border-b flex items-center gap-3 shrink-0 bg-card border-border">
+        <span className="text-sm font-semibold text-foreground">{plan.name}</span>
+        <span className="text-sm text-muted-foreground">{formatPlanDate(plan.modified)}</span>
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        <MarkdownViewer content={plan.content} />
+      </div>
+    </>
+  );
+}
+
 export function PlansTab({ claudePath }: Props) {
   const [plans, setPlans] = useState<PlanEntry[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<PlanEntry | null>(null);
@@ -28,128 +168,47 @@ export function PlansTab({ claudePath }: Props) {
       .finally(() => setLoading(false));
   }, [claudePath]);
 
-  const filtered = useMemo(() => {
-    if (!filter.trim()) return plans;
-    const lower = filter.toLowerCase();
-    return plans.filter(
-      (p) =>
-        p.name.toLowerCase().includes(lower) ||
-        p.content.toLowerCase().includes(lower),
-    );
-  }, [plans, filter]);
+  const filteredPlans = useMemo(() => filterPlans(plans, filter), [plans, filter]);
 
-  // Reset page when filter changes
   useEffect(() => {
     setPage(0);
   }, [filter]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const paginated = useMemo(() => {
+  const totalPages = Math.max(1, Math.ceil(filteredPlans.length / PAGE_SIZE));
+  const paginatedPlans = useMemo(() => {
     const start = page * PAGE_SIZE;
-    return filtered.slice(start, start + PAGE_SIZE);
-  }, [filtered, page]);
+    return filteredPlans.slice(start, start + PAGE_SIZE);
+  }, [filteredPlans, page]);
 
-  function formatDate(ts: string | null): string {
-    if (!ts) return "";
-    try {
-      const d = new Date(ts);
-      return d.toLocaleDateString() + " " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    } catch {
-      return ts;
-    }
-  }
+  const goToPrevPage = () => setPage((p) => Math.max(0, p - 1));
+  const goToNextPage = () => setPage((p) => Math.min(totalPages - 1, p + 1));
 
   return (
     <div className="flex h-full">
-      {/* Plans list sidebar */}
       <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
         <SearchFilter
           value={filter}
           onChange={setFilter}
           placeholder="Filter plans..."
-          resultCount={filtered.length}
+          resultCount={filteredPlans.length}
         />
         <div className="flex-1 overflow-y-auto">
-          {loading && (
-            <div className="p-4 text-sm text-center text-muted-foreground">
-              Loading plans...
-            </div>
-          )}
-          {!loading && filtered.length === 0 && (
-            <div className="p-4 text-sm text-center text-muted-foreground">
-              No plans found
-            </div>
-          )}
-          {paginated.map((plan) => (
-            <div
-              key={plan.path}
-              onClick={() => setSelectedPlan(plan)}
-              className={`px-3 py-2 cursor-pointer border-b border-border ${
-                selectedPlan?.path === plan.path
-                  ? "bg-accent"
-                  : "bg-transparent hover:bg-accent/50"
-              }`}
-            >
-              <div className="text-sm font-semibold text-foreground">
-                {plan.name}
-              </div>
-              <div className="text-xs mt-0.5 text-muted-foreground">
-                {formatDate(plan.modified)}
-              </div>
-              <div className="text-sm mt-0.5 truncate text-muted-foreground">
-                {plan.content.split("\n")[0]?.slice(0, 80) || "(empty)"}
-              </div>
-            </div>
-          ))}
+          <PlansListBody
+            loading={loading}
+            paginatedPlans={paginatedPlans}
+            selectedPlan={selectedPlan}
+            onSelectPlan={setSelectedPlan}
+          />
         </div>
-
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between px-3 py-2 border-t shrink-0 border-border">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-              disabled={page === 0}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <span className="text-xs text-muted-foreground">
-              {page + 1} / {totalPages}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              disabled={page >= totalPages - 1}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
+        <PlansPagination
+          page={page}
+          totalPages={totalPages}
+          onPrev={goToPrevPage}
+          onNext={goToNextPage}
+        />
       </div>
-
-      {/* Main content */}
       <div className="flex-1 overflow-hidden flex flex-col">
-        {selectedPlan ? (
-          <>
-            <div className="px-4 py-2 border-b flex items-center gap-3 shrink-0 bg-card border-border">
-              <span className="text-sm font-semibold text-foreground">
-                {selectedPlan.name}
-              </span>
-              <span className="text-sm text-muted-foreground">
-                {formatDate(selectedPlan.modified)}
-              </span>
-            </div>
-            <div className="flex-1 overflow-y-auto">
-              <MarkdownViewer content={selectedPlan.content} />
-            </div>
-          </>
-        ) : (
-          <div className="flex items-center justify-center h-full text-sm text-muted-foreground">
-            Select a plan to view
-          </div>
-        )}
+        <PlanDetailPanel plan={selectedPlan} />
       </div>
     </div>
   );

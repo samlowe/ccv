@@ -8,6 +8,104 @@ interface Props {
   claudePath: string;
 }
 
+function commandMatchesFilter(cmd: CommandEntry, query: string): boolean {
+  const lower = query.toLowerCase();
+  return (
+    cmd.name.toLowerCase().includes(lower) ||
+    (cmd.description?.toLowerCase().includes(lower) ?? false) ||
+    cmd.content.toLowerCase().includes(lower)
+  );
+}
+
+function filterCommands(commands: CommandEntry[], filter: string): CommandEntry[] {
+  if (!filter.trim()) return commands;
+  return commands.filter((c) => commandMatchesFilter(c, filter));
+}
+
+interface CommandListItemProps {
+  command: CommandEntry;
+  isSelected: boolean;
+  onSelect: () => void;
+}
+
+function CommandListItem({ command, isSelected, onSelect }: CommandListItemProps) {
+  const rowClass = isSelected ? "bg-accent" : "bg-transparent hover:bg-accent/50";
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onSelect}
+      onKeyDown={(e) => e.key === "Enter" && onSelect()}
+      className={`px-3 py-2 cursor-pointer border-b border-border ${rowClass}`}
+    >
+      <div className="text-sm font-semibold font-mono text-primary">/{command.name}</div>
+      {command.description && (
+        <div className="text-sm mt-0.5 truncate text-muted-foreground">{command.description}</div>
+      )}
+    </div>
+  );
+}
+
+interface CommandListBodyProps {
+  loading: boolean;
+  filtered: CommandEntry[];
+  selectedCommand: CommandEntry | null;
+  onSelectCommand: (cmd: CommandEntry) => void;
+}
+
+function CommandListBody({
+  loading,
+  filtered,
+  selectedCommand,
+  onSelectCommand,
+}: CommandListBodyProps) {
+  if (loading) {
+    return <div className="p-4 text-sm text-center text-muted-foreground">Loading commands...</div>;
+  }
+
+  if (filtered.length === 0) {
+    return <div className="p-4 text-sm text-center text-muted-foreground">No commands found</div>;
+  }
+
+  return (
+    <>
+      {filtered.map((cmd) => (
+        <CommandListItem
+          key={cmd.path}
+          command={cmd}
+          isSelected={selectedCommand?.path === cmd.path}
+          onSelect={() => onSelectCommand(cmd)}
+        />
+      ))}
+    </>
+  );
+}
+
+function CommandDetailPanel({ command }: { command: CommandEntry | null }) {
+  if (!command) {
+    return (
+      <div className="flex items-center justify-center h-full text-sm text-muted-foreground">
+        Select a command to view
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="px-4 py-2 border-b flex items-center gap-3 shrink-0 bg-card border-border">
+        <span className="text-sm font-semibold font-mono text-primary">/{command.name}</span>
+        <span className="text-sm font-mono truncate text-muted-foreground" title={command.path}>
+          {command.path}
+        </span>
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        <MarkdownViewer content={command.content} />
+      </div>
+    </>
+  );
+}
+
 export function CommandsTab({ claudePath }: Props) {
   const [commands, setCommands] = useState<CommandEntry[]>([]);
   const [selectedCommand, setSelectedCommand] = useState<CommandEntry | null>(null);
@@ -23,20 +121,10 @@ export function CommandsTab({ claudePath }: Props) {
       .finally(() => setLoading(false));
   }, [claudePath]);
 
-  const filtered = useMemo(() => {
-    if (!filter.trim()) return commands;
-    const lower = filter.toLowerCase();
-    return commands.filter(
-      (c) =>
-        c.name.toLowerCase().includes(lower) ||
-        (c.description?.toLowerCase().includes(lower) ?? false) ||
-        c.content.toLowerCase().includes(lower),
-    );
-  }, [commands, filter]);
+  const filtered = useMemo(() => filterCommands(commands, filter), [commands, filter]);
 
   return (
     <div className="flex h-full">
-      {/* Commands list sidebar */}
       <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
         <SearchFilter
           value={filter}
@@ -45,63 +133,17 @@ export function CommandsTab({ claudePath }: Props) {
           resultCount={filtered.length}
         />
         <div className="flex-1 overflow-y-auto">
-          {loading && (
-            <div className="p-4 text-sm text-center text-muted-foreground">
-              Loading commands...
-            </div>
-          )}
-          {!loading && filtered.length === 0 && (
-            <div className="p-4 text-sm text-center text-muted-foreground">
-              No commands found
-            </div>
-          )}
-          {filtered.map((cmd) => (
-            <div
-              key={cmd.path}
-              onClick={() => setSelectedCommand(cmd)}
-              className={`px-3 py-2 cursor-pointer border-b border-border ${
-                selectedCommand?.path === cmd.path
-                  ? "bg-accent"
-                  : "bg-transparent hover:bg-accent/50"
-              }`}
-            >
-              <div className="text-sm font-semibold font-mono text-primary">
-                /{cmd.name}
-              </div>
-              {cmd.description && (
-                <div className="text-sm mt-0.5 truncate text-muted-foreground">
-                  {cmd.description}
-                </div>
-              )}
-            </div>
-          ))}
+          <CommandListBody
+            loading={loading}
+            filtered={filtered}
+            selectedCommand={selectedCommand}
+            onSelectCommand={setSelectedCommand}
+          />
         </div>
       </div>
 
-      {/* Main content */}
       <div className="flex-1 overflow-hidden flex flex-col">
-        {selectedCommand ? (
-          <>
-            <div className="px-4 py-2 border-b flex items-center gap-3 shrink-0 bg-card border-border">
-              <span className="text-sm font-semibold font-mono text-primary">
-                /{selectedCommand.name}
-              </span>
-              <span
-                className="text-sm font-mono truncate text-muted-foreground"
-                title={selectedCommand.path}
-              >
-                {selectedCommand.path}
-              </span>
-            </div>
-            <div className="flex-1 overflow-y-auto">
-              <MarkdownViewer content={selectedCommand.content} />
-            </div>
-          </>
-        ) : (
-          <div className="flex items-center justify-center h-full text-sm text-muted-foreground">
-            Select a command to view
-          </div>
-        )}
+        <CommandDetailPanel command={selectedCommand} />
       </div>
     </div>
   );
