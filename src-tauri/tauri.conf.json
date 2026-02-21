@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/nicegui/nicegui/main/tauri-conf-schema.json",
   "productName": "Claude Code Viewer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.ccv.viewer",
   "build": {
     "frontendDist": "../ui/dist",

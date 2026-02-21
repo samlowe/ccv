@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { usePersistedState } from "./hooks/usePersistedState";
 import { getHomeClaudePath, scanClaudeFolder } from "./hooks/useTauri";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { PhysicalSize } from "@tauri-apps/api/dpi";
 import { SessionsTab } from "./components/SessionsTab";
 import { SkillsTab } from "./components/SkillsTab";
 import { PlansTab } from "./components/PlansTab";
@@ -59,6 +61,45 @@ export default function App() {
       document.documentElement.style.fontSize = "";
     };
   }, [zoom]);
+
+  // Persist window size across restarts
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const win = getCurrentWindow();
+
+    // Restore saved size on startup
+    try {
+      const saved = localStorage.getItem("ccv-window-size");
+      if (saved) {
+        const { width, height } = JSON.parse(saved);
+        if (width > 200 && height > 200) {
+          win.setSize(new PhysicalSize(width, height)).catch(() => {});
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    // Listen for resize and save (debounced)
+    const unlisten = win.onResized(({ payload: size }) => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => {
+        try {
+          localStorage.setItem(
+            "ccv-window-size",
+            JSON.stringify({ width: size.width, height: size.height }),
+          );
+        } catch {
+          // ignore
+        }
+      }, 500);
+    });
+
+    return () => {
+      unlisten.then((fn) => fn());
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, []);
 
   const effectivePath = folderInfo?.path || claudePath;
 
