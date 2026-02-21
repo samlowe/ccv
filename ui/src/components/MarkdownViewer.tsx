@@ -119,7 +119,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
             ),
             p: ({ children }) => (
               <p
-                className="my-2 leading-relaxed text-sm"
+                className="text-sm"
                 style={{ color: "var(--text-primary)" }}
               >
                 {children}

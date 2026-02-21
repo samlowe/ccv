@@ -3,14 +3,25 @@
 
 @custom-variant dark (&:is(.dark *));
 
-@font-face {
-  font-family: "JetBrains Mono";
-  src: local("JetBrains Mono"), local("monospace");
-}
-
 @theme inline {
   --radius: 0.5rem;
-  --color-ring: var(--accent);
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", "Fira Code",
+    monospace;
+  /* Map our theme vars to shadcn semantic tokens */
+  --color-background: var(--bg-primary);
+  --color-foreground: var(--text-primary);
+  --color-muted: var(--bg-tertiary);
+  --color-muted-foreground: var(--text-secondary);
+  --color-accent: var(--bg-hover);
+  --color-accent-foreground: var(--text-primary);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: var(--themed-accent);
+  --color-primary: var(--themed-accent);
+  --color-primary-foreground: var(--accent-text);
+  --color-secondary: var(--bg-tertiary);
+  --color-secondary-foreground: var(--text-primary);
 }
 
 * {
@@ -27,12 +38,15 @@ body,
 }
 
 body {
-  font-family:
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: var(--font-mono);
 }
 
 ::-webkit-scrollbar {
@@ -64,6 +78,7 @@ body {
   --text-secondary: #57606a;
   --text-muted: #8b949e;
   --border: #d0d7de;
+  --themed-accent: #0969da;
   --accent: #0969da;
   --accent-text: #ffffff;
   --user-bg: #ddf4ff;
@@ -95,6 +110,7 @@ body {
   --text-secondary: #8b949e;
   --text-muted: #6e7681;
   --border: #30363d;
+  --themed-accent: #58a6ff;
   --accent: #58a6ff;
   --accent-text: #ffffff;
   --user-bg: #0c2d6b;
@@ -126,6 +142,7 @@ body {
   --text-secondary: #a6a68a;
   --text-muted: #75715e;
   --border: #49483e;
+  --themed-accent: #a6e22e;
   --accent: #a6e22e;
   --accent-text: #272822;
   --user-bg: #3e3d32;
@@ -157,6 +174,7 @@ body {
   --text-secondary: #a9b1d6;
   --text-muted: #565f89;
   --border: #292e42;
+  --themed-accent: #7aa2f7;
   --accent: #7aa2f7;
   --accent-text: #1a1b26;
   --user-bg: #1f2a50;
@@ -188,6 +206,7 @@ body {
   --text-secondary: #9a9b99;
   --text-muted: #677a83;
   --border: #2b2b2b;
+  --themed-accent: #66d9ef;
   --accent: #66d9ef;
   --accent-text: #000000;
   --user-bg: #101010;
@@ -219,6 +238,7 @@ body {
   --text-secondary: #acacac;
   --text-muted: #6a6a6a;
   --border: #3c3c3c;
+  --themed-accent: #007acc;
   --accent: #007acc;
   --accent-text: #ffffff;
   --user-bg: #1a3050;
@@ -250,6 +270,7 @@ body {
   --text-secondary: #616161;
   --text-muted: #a0a0a0;
   --border: #e0e0e0;
+  --themed-accent: #005fb8;
   --accent: #005fb8;
   --accent-text: #ffffff;
   --user-bg: #dce8f5;
@@ -271,32 +292,79 @@ body {
   --frontmatter-value: #a31515;
 }
 
-/* shadcn tab trigger styling */
-[role="tab"] {
-  color: var(--text-secondary);
-  background: transparent;
+/* Shadcn tab styling - theme aware */
+[data-slot="tabs-list"] {
+  background-color: var(--bg-tertiary);
 }
 
-[role="tab"][data-state="active"] {
+[data-slot="tabs-trigger"] {
+  color: var(--text-secondary);
+}
+
+[data-slot="tabs-trigger"][data-state="active"] {
   color: var(--text-primary);
   background-color: var(--tab-active-bg);
   box-shadow:
-    0 1px 3px 0 rgba(0, 0, 0, 0.1),
-    0 1px 2px -1px rgba(0, 0, 0, 0.1);
+    0 1px 2px 0 rgba(0, 0, 0, 0.05);
 }
 
-[role="tab"]:hover:not([data-state="active"]) {
+[data-slot="tabs-trigger"]:hover:not([data-state="active"]) {
   color: var(--text-primary);
-  background-color: var(--bg-hover);
 }
 
-/* shadcn select content portal styling */
+/* Shadcn select content portal styling */
 [data-radix-popper-content-wrapper] {
   z-index: 50 !important;
 }
 
-/* shadcn input focus ring */
+/* Shadcn input focus ring */
 input:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent);
+}
+
+/* Markdown prose spacing */
+.markdown-body p {
+  margin-top: 0.75em;
+  margin-bottom: 0.75em;
+  line-height: 1.7;
+}
+
+.markdown-body li {
+  margin-top: 0.25em;
+  margin-bottom: 0.25em;
+  line-height: 1.7;
+}
+
+.markdown-body li > p {
+  margin-top: 0.5em;
+  margin-bottom: 0.5em;
+}
+
+.markdown-body > *:first-child {
+  margin-top: 0 !important;
+}
+
+.markdown-body > *:last-child {
+  margin-bottom: 0 !important;
+}
+
+.markdown-chat p {
+  margin-top: 0.5em;
+  margin-bottom: 0.5em;
+  line-height: 1.6;
+}
+
+.markdown-chat > *:first-child {
+  margin-top: 0 !important;
+}
+
+.markdown-chat > *:last-child {
+  margin-bottom: 0 !important;
+}
+
+.markdown-chat li {
+  margin-top: 0.125em;
+  margin-bottom: 0.125em;
+  line-height: 1.6;
 }

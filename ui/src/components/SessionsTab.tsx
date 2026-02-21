@@ -3,7 +3,10 @@ import { listSessions, loadSession } from "../hooks/useTauri";
 import { SearchFilter } from "./SearchFilter";
 import { ChatView } from "./ChatView";
 import { Button } from "@/components/ui/button";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { SessionEntry, SessionMessage } from "../types";
+
+const PAGE_SIZE = 50;
 
 interface Props {
   claudePath: string;
@@ -14,6 +17,7 @@ export function SessionsTab({ claudePath }: Props) {
   const [selectedSession, setSelectedSession] = useState<SessionEntry | null>(null);
   const [messages, setMessages] = useState<SessionMessage[]>([]);
   const [filter, setFilter] = useState("");
+  const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
 
@@ -49,6 +53,17 @@ export function SessionsTab({ claudePath }: Props) {
         (s.first_message?.toLowerCase().includes(lower) ?? false),
     );
   }, [sessions, filter]);
+
+  // Reset page when filter changes
+  useEffect(() => {
+    setPage(0);
+  }, [filter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const paginated = useMemo(() => {
+    const start = page * PAGE_SIZE;
+    return filtered.slice(start, start + PAGE_SIZE);
+  }, [filtered, page]);
 
   function formatDate(ts: string | null): string {
     if (!ts) return "";
@@ -103,7 +118,7 @@ export function SessionsTab({ claudePath }: Props) {
               No sessions found
             </div>
           )}
-          {filtered.map((session) => (
+          {paginated.map((session) => (
             <div
               key={session.id}
               onClick={() => handleSelectSession(session)}
@@ -171,6 +186,39 @@ export function SessionsTab({ claudePath }: Props) {
             </div>
           ))}
         </div>
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div
+            className="flex items-center justify-between px-3 py-2 border-t shrink-0"
+            style={{ borderColor: "var(--border)" }}
+          >
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              disabled={page === 0}
+              className="h-7 px-2"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <span
+              className="text-xs"
+              style={{ color: "var(--text-muted)" }}
+            >
+              {page + 1} / {totalPages}
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+              disabled={page >= totalPages - 1}
+              className="h-7 px-2"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Main content - chat view */}
