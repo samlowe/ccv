@@ -3,6 +3,7 @@ import { listSessions, loadSession } from "../hooks/useTauri";
 import { SearchFilter } from "./SearchFilter";
 import { ChatView } from "./ChatView";
 import { Button } from "@/components/ui/button";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { SessionEntry, SessionMessage } from "../types";
 
@@ -101,7 +102,7 @@ export function SessionsTab({ claudePath }: Props) {
           placeholder="Filter sessions..."
           resultCount={filtered.length}
         />
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto p-2 space-y-2">
           {loading && (
             <div
               className="p-4 text-sm text-center"
@@ -118,73 +119,81 @@ export function SessionsTab({ claudePath }: Props) {
               No sessions found
             </div>
           )}
-          {paginated.map((session) => (
-            <div
-              key={session.id}
-              onClick={() => handleSelectSession(session)}
-              className="px-3 py-2 cursor-pointer border-b"
-              style={{
-                backgroundColor:
-                  selectedSession?.id === session.id
+          {paginated.map((session) => {
+            const isSelected = selectedSession?.id === session.id;
+            return (
+              <Card
+                key={session.id}
+                onClick={() => handleSelectSession(session)}
+                className="cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: isSelected
                     ? "var(--sidebar-item-active)"
-                    : "transparent",
-                borderColor: "var(--border)",
-              }}
-              onMouseEnter={(e) => {
-                if (selectedSession?.id !== session.id) {
-                  e.currentTarget.style.backgroundColor =
-                    "var(--sidebar-item-hover)";
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (selectedSession?.id !== session.id) {
-                  e.currentTarget.style.backgroundColor = "transparent";
-                }
-              }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className="text-sm font-mono truncate"
-                  style={{ color: "var(--accent)" }}
-                  title={session.id}
-                >
-                  {session.id.slice(0, 8)}...
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    copyId(session.id);
-                  }}
-                  className="h-6 px-2 text-xs"
-                  title="Copy session ID"
-                >
-                  copy
-                </Button>
-              </div>
-              <div
-                className="text-sm mt-0.5 truncate"
-                style={{ color: "var(--text-secondary)" }}
+                    : "var(--bg-secondary)",
+                  borderColor: isSelected
+                    ? "var(--accent)"
+                    : "var(--border)",
+                }}
+                onMouseEnter={(e) => {
+                  if (!isSelected) {
+                    e.currentTarget.style.backgroundColor =
+                      "var(--sidebar-item-hover)";
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (!isSelected) {
+                    e.currentTarget.style.backgroundColor =
+                      "var(--bg-secondary)";
+                  }
+                }}
               >
-                {session.project}
-              </div>
-              <div
-                className="text-sm mt-0.5 truncate"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {session.first_message || "(no preview)"}
-              </div>
-              <div
-                className="flex items-center gap-2 mt-1 text-xs"
-                style={{ color: "var(--text-muted)" }}
-              >
-                <span>{formatDate(session.timestamp)}</span>
-                <span>{session.message_count} msgs</span>
-                <span>{formatSize(session.size_bytes)}</span>
-              </div>
-            </div>
-          ))}
+                <CardHeader className="pb-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <CardTitle
+                      className="font-mono truncate"
+                      style={{ color: "var(--accent)" }}
+                      title={session.id}
+                    >
+                      {session.id.slice(0, 8)}...
+                    </CardTitle>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        copyId(session.id);
+                      }}
+                      className="h-6 px-2 text-xs shrink-0"
+                      title="Copy session ID"
+                    >
+                      copy
+                    </Button>
+                  </div>
+                  <CardDescription className="truncate">
+                    {session.project}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div
+                    className="text-xs truncate"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {session.first_message || "(no preview)"}
+                  </div>
+                  <div
+                    className="flex items-center gap-2 mt-1.5 text-xs"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    <span>{formatDate(session.timestamp)}</span>
+                    <span>·</span>
+                    <span>{session.message_count} msgs</span>
+                    <span>·</span>
+                    <span>{formatSize(session.size_bytes)}</span>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
 
         {/* Pagination */}
