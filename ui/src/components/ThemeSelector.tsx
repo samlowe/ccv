@@ -25,8 +25,8 @@ interface Props {
 export function ThemeSelector({ theme, onThemeChange }: Props) {
   return (
     <Select value={theme} onValueChange={(v) => onThemeChange(v as ThemeName)}>
-      <SelectTrigger className="w-[140px] h-7 text-sm">
-        <SelectValue />
+      <SelectTrigger className="w-[170px]">
+        <SelectValue placeholder="Markdown theme" />
       </SelectTrigger>
       <SelectContent>
         {THEMES.map((t) => (

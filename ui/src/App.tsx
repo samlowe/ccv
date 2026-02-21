@@ -1,38 +1,58 @@
-import { useState, useEffect, useCallback, useRef } from "react";
-import { usePersistedState } from "./hooks/usePersistedState";
-import { getHomeClaudePath, scanClaudeFolder } from "./hooks/useTauri";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Moon, Sun } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PhysicalSize } from "@tauri-apps/api/dpi";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+
+import { CommandsTab } from "./components/CommandsTab";
+import { FolderSelector } from "./components/FolderSelector";
+import { HooksTab } from "./components/HooksTab";
+import { PlansTab } from "./components/PlansTab";
 import { SessionsTab } from "./components/SessionsTab";
 import { SkillsTab } from "./components/SkillsTab";
-import { PlansTab } from "./components/PlansTab";
-import { HooksTab } from "./components/HooksTab";
-import { CommandsTab } from "./components/CommandsTab";
 import { ThemeSelector } from "./components/ThemeSelector";
 import { ZoomControls } from "./components/ZoomControls";
-import { FolderSelector } from "./components/FolderSelector";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import type { TabType, ThemeName, ClaudeFolder } from "./types";
+import { usePersistedState } from "./hooks/usePersistedState";
+import { getHomeClaudePath, scanClaudeFolder } from "./hooks/useTauri";
+import type { ClaudeFolder, TabType, ThemeName } from "./types";
 
 export default function App() {
-  const [theme, setTheme] = usePersistedState<ThemeName>("ccv-theme", "github-dark");
+  const [uiTheme, setUiTheme] = usePersistedState<"light" | "dark">(
+    "ccv-ui-theme",
+    "dark",
+  );
+  const [theme, setTheme] = usePersistedState<ThemeName>(
+    "ccv-markdown-theme",
+    "github-dark",
+  );
   const [zoom, setZoom] = usePersistedState<number>("ccv-zoom", 100);
-  const [activeTab, setActiveTab] = usePersistedState<TabType>("ccv-tab", "sessions");
-  const [claudePath, setClaudePath] = usePersistedState<string>("ccv-claude-path", "");
+  const [activeTab, setActiveTab] = usePersistedState<TabType>(
+    "ccv-tab",
+    "sessions",
+  );
+  const [claudePath, setClaudePath] = usePersistedState<string>(
+    "ccv-claude-path",
+    "",
+  );
   const [folderInfo, setFolderInfo] = useState<ClaudeFolder | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadFolder = useCallback(async (path: string) => {
-    try {
-      setError(null);
-      const info = await scanClaudeFolder(path);
-      setFolderInfo(info);
-      setClaudePath(path);
-    } catch (e) {
-      setError(String(e));
-      setFolderInfo(null);
-    }
-  }, [setClaudePath]);
+  const loadFolder = useCallback(
+    async (path: string) => {
+      try {
+        setError(null);
+        const info = await scanClaudeFolder(path);
+        setFolderInfo(info);
+        setClaudePath(path);
+      } catch (e) {
+        setError(String(e));
+        setFolderInfo(null);
+      }
+    },
+    [setClaudePath],
+  );
 
   useEffect(() => {
     async function init() {
@@ -51,8 +71,14 @@ export default function App() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
+    document.documentElement.setAttribute("data-markdown-theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("dark", uiTheme === "dark");
+    root.style.colorScheme = uiTheme;
+  }, [uiTheme]);
 
   // Apply zoom to the html element so all rem-based sizes scale
   useEffect(() => {
@@ -104,27 +130,15 @@ export default function App() {
   const effectivePath = folderInfo?.path || claudePath;
 
   return (
-    <div
-      className="h-screen flex flex-col overflow-hidden"
-      style={{
-        backgroundColor: "var(--background)",
-        color: "var(--foreground)",
-      }}
-    >
+    <div className="h-screen flex flex-col overflow-hidden bg-background text-foreground font-sans">
       <Tabs
         value={activeTab}
         onValueChange={(v) => setActiveTab(v as TabType)}
         className="flex flex-col h-full"
       >
         {/* Top Bar */}
-        <div
-          className="flex items-center gap-2 px-3 py-1.5 border-b shrink-0"
-          style={{
-            backgroundColor: "var(--card)",
-            borderColor: "var(--border)",
-          }}
-        >
-          <TabsList>
+        <div className="flex items-center gap-3 px-3 py-2 border-b shrink-0 bg-card border-border">
+          <TabsList className="h-10 p-1">
             <TabsTrigger value="sessions">Sessions</TabsTrigger>
             <TabsTrigger value="skills">Skills</TabsTrigger>
             <TabsTrigger value="plans">Plans</TabsTrigger>
@@ -135,23 +149,26 @@ export default function App() {
           <div className="flex-1" />
 
           {/* Right side controls */}
-          <FolderSelector
-            currentPath={effectivePath}
-            onSelect={loadFolder}
-          />
+          <FolderSelector currentPath={effectivePath} onSelect={loadFolder} />
           <ZoomControls zoom={zoom} onZoomChange={setZoom} />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setUiTheme(uiTheme === "dark" ? "light" : "dark")}
+            title={`Switch to ${uiTheme === "dark" ? "light" : "dark"} mode`}
+            className="gap-1.5"
+          >
+            {uiTheme === "dark" ? (
+              <Sun className="size-4" />
+            ) : (
+              <Moon className="size-4" />
+            )}
+          </Button>
           <ThemeSelector theme={theme} onThemeChange={setTheme} />
         </div>
 
         {/* Error display */}
-        {error && (
-          <div
-            className="px-4 py-2 text-sm shrink-0"
-            style={{ backgroundColor: "#5c1a1a", color: "#ff8080" }}
-          >
-            {error}
-          </div>
-        )}
+        {error && <div className="px-4 py-2 text-sm shrink-0">{error}</div>}
 
         {/* Main content */}
         <TabsContent value="sessions" className="flex-1 overflow-hidden mt-0">

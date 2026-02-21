@@ -43,7 +43,7 @@ export function FolderSelector({ currentPath, onSelect }: Props) {
           type="text"
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
-          className="h-7 text-sm w-64"
+          className="text-sm w-64"
           placeholder="Path to .claude folder..."
           autoFocus
           onBlur={() => setShowInput(false)}
@@ -59,7 +59,6 @@ export function FolderSelector({ currentPath, onSelect }: Props) {
         size="sm"
         onClick={handleBrowse}
         title="Browse for folder"
-        className="h-7 px-2"
       >
         Browse
       </Button>
@@ -70,8 +69,7 @@ export function FolderSelector({ currentPath, onSelect }: Props) {
           setInputValue(currentPath);
           setShowInput(true);
         }}
-        className="h-7 text-sm truncate max-w-[200px]"
-        style={{ color: "var(--muted-foreground)" }}
+        className="text-sm truncate max-w-[220px] text-muted-foreground"
         title={currentPath}
       >
         {currentPath
