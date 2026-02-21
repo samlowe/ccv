@@ -10,7 +10,7 @@ export function ChatView({ messages }: Props) {
   if (messages.length === 0) {
     return (
       <div
-        className="p-4 text-xs text-center"
+        className="p-4 text-sm text-center"
         style={{ color: "var(--text-muted)" }}
       >
         No messages in this session
@@ -55,7 +55,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
       {/* Header */}
       <div className="flex items-center gap-2 mb-1">
         <span
-          className="text-xs font-semibold uppercase"
+          className="text-sm font-semibold uppercase"
           style={{
             color: isUser ? "var(--accent)" : "var(--text-secondary)",
           }}

@@ -53,7 +53,7 @@ export function CommandsTab({ claudePath }: Props) {
         <div className="flex-1 overflow-y-auto">
           {loading && (
             <div
-              className="p-4 text-xs text-center"
+              className="p-4 text-sm text-center"
               style={{ color: "var(--text-muted)" }}
             >
               Loading commands...
@@ -61,7 +61,7 @@ export function CommandsTab({ claudePath }: Props) {
           )}
           {!loading && filtered.length === 0 && (
             <div
-              className="p-4 text-xs text-center"
+              className="p-4 text-sm text-center"
               style={{ color: "var(--text-muted)" }}
             >
               No commands found
@@ -92,14 +92,14 @@ export function CommandsTab({ claudePath }: Props) {
               }}
             >
               <div
-                className="text-xs font-semibold font-mono"
+                className="text-sm font-semibold font-mono"
                 style={{ color: "var(--accent)" }}
               >
                 /{cmd.name}
               </div>
               {cmd.description && (
                 <div
-                  className="text-xs mt-0.5 truncate"
+                  className="text-sm mt-0.5 truncate"
                   style={{ color: "var(--text-muted)" }}
                 >
                   {cmd.description}
@@ -122,13 +122,13 @@ export function CommandsTab({ claudePath }: Props) {
               }}
             >
               <span
-                className="text-xs font-semibold font-mono"
+                className="text-sm font-semibold font-mono"
                 style={{ color: "var(--accent)" }}
               >
                 /{selectedCommand.name}
               </span>
               <span
-                className="text-xs font-mono truncate"
+                className="text-sm font-mono truncate"
                 style={{ color: "var(--text-muted)" }}
                 title={selectedCommand.path}
               >

@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { listHooks, readFileContent } from "../hooks/useTauri";
 import { SearchFilter } from "./SearchFilter";
+import { Badge } from "@/components/ui/badge";
 import type { HookConfig } from "../types";
 
 interface Props {
@@ -67,7 +68,7 @@ export function HooksTab({ claudePath }: Props) {
         <div className="flex-1 overflow-y-auto">
           {loading && (
             <div
-              className="p-4 text-xs text-center"
+              className="p-4 text-sm text-center"
               style={{ color: "var(--text-muted)" }}
             >
               Loading hooks...
@@ -75,7 +76,7 @@ export function HooksTab({ claudePath }: Props) {
           )}
           {!loading && filtered.length === 0 && (
             <div
-              className="p-4 text-xs text-center"
+              className="p-4 text-sm text-center"
               style={{ color: "var(--text-muted)" }}
             >
               No hooks found
@@ -106,27 +107,19 @@ export function HooksTab({ claudePath }: Props) {
               }}
             >
               <div
-                className="text-xs font-semibold"
+                className="text-sm font-semibold"
                 style={{ color: "var(--text-primary)" }}
               >
                 {hook.event}
               </div>
               <div
-                className="text-xs mt-0.5 font-mono truncate"
+                className="text-sm mt-0.5 font-mono truncate"
                 style={{ color: "var(--text-muted)" }}
               >
                 {hook.command}
               </div>
-              <div className="flex items-center gap-2 mt-0.5">
-                <span
-                  className="text-xs px-1 rounded"
-                  style={{
-                    backgroundColor: "var(--bg-tertiary)",
-                    color: "var(--text-secondary)",
-                  }}
-                >
-                  {hook.hook_type}
-                </span>
+              <div className="flex items-center gap-2 mt-1">
+                <Badge variant="secondary">{hook.hook_type}</Badge>
                 {hook.matcher && (
                   <span
                     className="text-xs truncate"
@@ -154,37 +147,29 @@ export function HooksTab({ claudePath }: Props) {
             >
               <div className="flex items-center gap-3">
                 <span
-                  className="text-xs font-semibold"
+                  className="text-sm font-semibold"
                   style={{ color: "var(--text-primary)" }}
                 >
                   {selectedHook.event}
                 </span>
-                <span
-                  className="text-xs px-1.5 py-0.5 rounded"
-                  style={{
-                    backgroundColor: "var(--bg-tertiary)",
-                    color: "var(--text-secondary)",
-                  }}
-                >
-                  {selectedHook.hook_type}
-                </span>
+                <Badge variant="secondary">{selectedHook.hook_type}</Badge>
               </div>
               <div
-                className="text-xs font-mono mt-1"
+                className="text-sm font-mono mt-1"
                 style={{ color: "var(--text-muted)" }}
               >
                 {selectedHook.command}
               </div>
               {selectedHook.matcher && (
                 <div
-                  className="text-xs mt-1"
+                  className="text-sm mt-1"
                   style={{ color: "var(--text-muted)" }}
                 >
                   Matcher: {selectedHook.matcher}
                 </div>
               )}
               <div
-                className="text-xs mt-1"
+                className="text-sm mt-1"
                 style={{ color: "var(--text-muted)" }}
               >
                 Source: {selectedHook.source}
@@ -203,12 +188,12 @@ export function HooksTab({ claudePath }: Props) {
                 </pre>
               ) : (
                 <div
-                  className="text-xs"
+                  className="text-sm"
                   style={{ color: "var(--text-muted)" }}
                 >
                   <p className="mb-2">Hook configuration details:</p>
                   <pre
-                    className="font-mono p-3 rounded"
+                    className="text-xs font-mono p-3 rounded"
                     style={{
                       backgroundColor: "var(--code-bg)",
                       color: "var(--text-primary)",

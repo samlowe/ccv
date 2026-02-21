@@ -53,7 +53,7 @@ export function SkillsTab({ claudePath }: Props) {
         <div className="flex-1 overflow-y-auto">
           {loading && (
             <div
-              className="p-4 text-xs text-center"
+              className="p-4 text-sm text-center"
               style={{ color: "var(--text-muted)" }}
             >
               Loading skills...
@@ -61,7 +61,7 @@ export function SkillsTab({ claudePath }: Props) {
           )}
           {!loading && filtered.length === 0 && (
             <div
-              className="p-4 text-xs text-center"
+              className="p-4 text-sm text-center"
               style={{ color: "var(--text-muted)" }}
             >
               No skills found
@@ -92,14 +92,14 @@ export function SkillsTab({ claudePath }: Props) {
               }}
             >
               <div
-                className="text-xs font-semibold"
+                className="text-sm font-semibold"
                 style={{ color: "var(--text-primary)" }}
               >
                 {skill.name}
               </div>
               {skill.description && (
                 <div
-                  className="text-xs mt-0.5 truncate"
+                  className="text-sm mt-0.5 truncate"
                   style={{ color: "var(--text-muted)" }}
                 >
                   {skill.description}
@@ -122,13 +122,13 @@ export function SkillsTab({ claudePath }: Props) {
               }}
             >
               <span
-                className="text-xs font-semibold"
+                className="text-sm font-semibold"
                 style={{ color: "var(--text-primary)" }}
               >
                 {selectedSkill.name}
               </span>
               <span
-                className="text-xs font-mono truncate"
+                className="text-sm font-mono truncate"
                 style={{ color: "var(--text-muted)" }}
                 title={selectedSkill.path}
               >

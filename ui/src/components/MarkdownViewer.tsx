@@ -39,7 +39,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
       {/* Frontmatter display */}
       {fm && Object.keys(fm).length > 0 && (
         <div
-          className="mb-4 p-3 rounded border-l-4 text-xs"
+          className="mb-4 p-3 rounded border-l-4 text-sm"
           style={{
             backgroundColor: "var(--frontmatter-bg)",
             borderColor: "var(--frontmatter-border)",
@@ -56,13 +56,13 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
               {Object.entries(fm).map(([key, value]) => (
                 <tr key={key}>
                   <td
-                    className="pr-3 py-0.5 font-mono font-semibold whitespace-nowrap align-top"
+                    className="pr-3 py-0.5 font-mono font-semibold whitespace-nowrap align-top text-sm"
                     style={{ color: "var(--frontmatter-key)" }}
                   >
                     {key}:
                   </td>
                   <td
-                    className="py-0.5"
+                    className="py-0.5 text-sm"
                     style={{ color: "var(--frontmatter-value)" }}
                   >
                     {value}
@@ -211,7 +211,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
             ),
             th: ({ children }) => (
               <th
-                className="px-3 py-1.5 text-left font-semibold border text-xs"
+                className="px-3 py-1.5 text-left font-semibold border text-sm"
                 style={{
                   backgroundColor: "var(--bg-secondary)",
                   borderColor: "var(--border)",
@@ -223,7 +223,7 @@ export function MarkdownViewer({ content, frontmatter }: Props) {
             ),
             td: ({ children }) => (
               <td
-                className="px-3 py-1.5 border text-xs"
+                className="px-3 py-1.5 border text-sm"
                 style={{
                   borderColor: "var(--border)",
                   color: "var(--text-primary)",

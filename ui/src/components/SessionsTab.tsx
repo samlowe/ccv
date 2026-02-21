@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { listSessions, loadSession } from "../hooks/useTauri";
 import { SearchFilter } from "./SearchFilter";
 import { ChatView } from "./ChatView";
+import { Button } from "@/components/ui/button";
 import type { SessionEntry, SessionMessage } from "../types";
 
 interface Props {
@@ -88,7 +89,7 @@ export function SessionsTab({ claudePath }: Props) {
         <div className="flex-1 overflow-y-auto">
           {loading && (
             <div
-              className="p-4 text-xs text-center"
+              className="p-4 text-sm text-center"
               style={{ color: "var(--text-muted)" }}
             >
               Loading sessions...
@@ -96,7 +97,7 @@ export function SessionsTab({ claudePath }: Props) {
           )}
           {!loading && filtered.length === 0 && (
             <div
-              className="p-4 text-xs text-center"
+              className="p-4 text-sm text-center"
               style={{ color: "var(--text-muted)" }}
             >
               No sessions found
@@ -128,35 +129,33 @@ export function SessionsTab({ claudePath }: Props) {
             >
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className="text-xs font-mono truncate"
+                  className="text-sm font-mono truncate"
                   style={{ color: "var(--accent)" }}
                   title={session.id}
                 >
                   {session.id.slice(0, 8)}...
                 </span>
-                <button
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={(e) => {
                     e.stopPropagation();
                     copyId(session.id);
                   }}
-                  className="text-xs px-1 rounded cursor-pointer shrink-0"
-                  style={{
-                    color: "var(--text-muted)",
-                    backgroundColor: "var(--bg-tertiary)",
-                  }}
+                  className="h-6 px-2 text-xs"
                   title="Copy session ID"
                 >
                   copy
-                </button>
+                </Button>
               </div>
               <div
-                className="text-xs mt-0.5 truncate"
+                className="text-sm mt-0.5 truncate"
                 style={{ color: "var(--text-secondary)" }}
               >
                 {session.project}
               </div>
               <div
-                className="text-xs mt-0.5 truncate"
+                className="text-sm mt-0.5 truncate"
                 style={{ color: "var(--text-muted)" }}
               >
                 {session.first_message || "(no preview)"}
@@ -186,19 +185,19 @@ export function SessionsTab({ claudePath }: Props) {
               }}
             >
               <span
-                className="text-xs font-mono"
+                className="text-sm font-mono"
                 style={{ color: "var(--accent)" }}
               >
                 {selectedSession.id}
               </span>
               <span
-                className="text-xs"
+                className="text-sm"
                 style={{ color: "var(--text-muted)" }}
               >
                 {selectedSession.project}
               </span>
               <span
-                className="text-xs"
+                className="text-sm"
                 style={{ color: "var(--text-muted)" }}
               >
                 {formatDate(selectedSession.timestamp)}
@@ -207,7 +206,7 @@ export function SessionsTab({ claudePath }: Props) {
             <div className="flex-1 overflow-y-auto">
               {loadingMessages ? (
                 <div
-                  className="p-4 text-xs text-center"
+                  className="p-4 text-sm text-center"
                   style={{ color: "var(--text-muted)" }}
                 >
                   Loading session...

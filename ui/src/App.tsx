@@ -9,15 +9,8 @@ import { CommandsTab } from "./components/CommandsTab";
 import { ThemeSelector } from "./components/ThemeSelector";
 import { ZoomControls } from "./components/ZoomControls";
 import { FolderSelector } from "./components/FolderSelector";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import type { TabType, ThemeName, ClaudeFolder } from "./types";
-
-const TABS: { id: TabType; label: string }[] = [
-  { id: "sessions", label: "Sessions" },
-  { id: "skills", label: "Skills" },
-  { id: "plans", label: "Plans" },
-  { id: "hooks", label: "Hooks" },
-  { id: "commands", label: "Commands" },
-];
 
 export default function App() {
   const [theme, setTheme] = usePersistedState<ThemeName>("ccv-theme", "github-dark");
@@ -59,81 +52,83 @@ export default function App() {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
 
+  // Apply zoom to the html element so all rem-based sizes scale
+  useEffect(() => {
+    document.documentElement.style.fontSize = `${zoom}%`;
+    return () => {
+      document.documentElement.style.fontSize = "";
+    };
+  }, [zoom]);
+
   const effectivePath = folderInfo?.path || claudePath;
 
   return (
     <div
       className="h-screen flex flex-col overflow-hidden"
       style={{
-        fontSize: `${zoom}%`,
         backgroundColor: "var(--bg-primary)",
         color: "var(--text-primary)",
       }}
     >
-      {/* Top Bar */}
-      <div
-        className="flex items-center gap-2 px-3 py-1.5 border-b shrink-0"
-        style={{
-          backgroundColor: "var(--bg-secondary)",
-          borderColor: "var(--border)",
-        }}
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as TabType)}
+        className="flex flex-col h-full"
       >
-        {/* Tabs */}
-        <div className="flex gap-0.5">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className="px-3 py-1.5 text-xs font-medium rounded-t cursor-pointer"
-              style={{
-                backgroundColor:
-                  activeTab === tab.id
-                    ? "var(--tab-active-bg)"
-                    : "var(--tab-bg)",
-                color:
-                  activeTab === tab.id
-                    ? "var(--text-primary)"
-                    : "var(--text-secondary)",
-                borderBottom:
-                  activeTab === tab.id
-                    ? "2px solid var(--accent)"
-                    : "2px solid transparent",
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex-1" />
-
-        {/* Right side controls */}
-        <FolderSelector
-          currentPath={effectivePath}
-          onSelect={loadFolder}
-        />
-        <ZoomControls zoom={zoom} onZoomChange={setZoom} />
-        <ThemeSelector theme={theme} onThemeChange={setTheme} />
-      </div>
-
-      {/* Error display */}
-      {error && (
+        {/* Top Bar */}
         <div
-          className="px-4 py-2 text-xs shrink-0"
-          style={{ backgroundColor: "#5c1a1a", color: "#ff8080" }}
+          className="flex items-center gap-2 px-3 py-1.5 border-b shrink-0"
+          style={{
+            backgroundColor: "var(--bg-secondary)",
+            borderColor: "var(--border)",
+          }}
         >
-          {error}
-        </div>
-      )}
+          <TabsList>
+            <TabsTrigger value="sessions">Sessions</TabsTrigger>
+            <TabsTrigger value="skills">Skills</TabsTrigger>
+            <TabsTrigger value="plans">Plans</TabsTrigger>
+            <TabsTrigger value="hooks">Hooks</TabsTrigger>
+            <TabsTrigger value="commands">Commands</TabsTrigger>
+          </TabsList>
 
-      {/* Main content */}
-      <div className="flex-1 overflow-hidden">
-        {activeTab === "sessions" && <SessionsTab claudePath={effectivePath} />}
-        {activeTab === "skills" && <SkillsTab claudePath={effectivePath} />}
-        {activeTab === "plans" && <PlansTab claudePath={effectivePath} />}
-        {activeTab === "hooks" && <HooksTab claudePath={effectivePath} />}
-        {activeTab === "commands" && <CommandsTab claudePath={effectivePath} />}
-      </div>
+          <div className="flex-1" />
+
+          {/* Right side controls */}
+          <FolderSelector
+            currentPath={effectivePath}
+            onSelect={loadFolder}
+          />
+          <ZoomControls zoom={zoom} onZoomChange={setZoom} />
+          <ThemeSelector theme={theme} onThemeChange={setTheme} />
+        </div>
+
+        {/* Error display */}
+        {error && (
+          <div
+            className="px-4 py-2 text-sm shrink-0"
+            style={{ backgroundColor: "#5c1a1a", color: "#ff8080" }}
+          >
+            {error}
+          </div>
+        )}
+
+        {/* Main content */}
+        <TabsContent value="sessions" className="flex-1 overflow-hidden mt-0">
+          <SessionsTab claudePath={effectivePath} />
+        </TabsContent>
+        <TabsContent value="skills" className="flex-1 overflow-hidden mt-0">
+          <SkillsTab claudePath={effectivePath} />
+        </TabsContent>
+        <TabsContent value="plans" className="flex-1 overflow-hidden mt-0">
+          <PlansTab claudePath={effectivePath} />
+        </TabsContent>
+        <TabsContent value="hooks" className="flex-1 overflow-hidden mt-0">
+          <HooksTab claudePath={effectivePath} />
+        </TabsContent>
+        <TabsContent value="commands" className="flex-1 overflow-hidden mt-0">
+          <CommandsTab claudePath={effectivePath} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

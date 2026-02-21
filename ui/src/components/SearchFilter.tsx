@@ -1,3 +1,5 @@
+import { Input } from "@/components/ui/input";
+
 interface Props {
   value: string;
   onChange: (value: string) => void;
@@ -7,23 +9,19 @@ interface Props {
 
 export function SearchFilter({ value, onChange, placeholder, resultCount }: Props) {
   return (
-    <div className="flex items-center gap-2 px-3 py-1.5 border-b shrink-0"
+    <div
+      className="flex items-center gap-2 px-3 py-2 border-b shrink-0"
       style={{ borderColor: "var(--border)" }}
     >
-      <input
+      <Input
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder || "Filter..."}
-        className="text-xs px-2 py-1 rounded border flex-1 outline-none"
-        style={{
-          backgroundColor: "var(--search-bg)",
-          color: "var(--text-primary)",
-          borderColor: "var(--search-border)",
-        }}
+        className="h-8 text-sm"
       />
       {resultCount !== undefined && (
-        <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+        <span className="text-sm whitespace-nowrap" style={{ color: "var(--text-muted)" }}>
           {resultCount} items
         </span>
       )}

@@ -62,7 +62,7 @@ export function PlansTab({ claudePath }: Props) {
         <div className="flex-1 overflow-y-auto">
           {loading && (
             <div
-              className="p-4 text-xs text-center"
+              className="p-4 text-sm text-center"
               style={{ color: "var(--text-muted)" }}
             >
               Loading plans...
@@ -70,7 +70,7 @@ export function PlansTab({ claudePath }: Props) {
           )}
           {!loading && filtered.length === 0 && (
             <div
-              className="p-4 text-xs text-center"
+              className="p-4 text-sm text-center"
               style={{ color: "var(--text-muted)" }}
             >
               No plans found
@@ -101,7 +101,7 @@ export function PlansTab({ claudePath }: Props) {
               }}
             >
               <div
-                className="text-xs font-semibold"
+                className="text-sm font-semibold"
                 style={{ color: "var(--text-primary)" }}
               >
                 {plan.name}
@@ -113,7 +113,7 @@ export function PlansTab({ claudePath }: Props) {
                 {formatDate(plan.modified)}
               </div>
               <div
-                className="text-xs mt-0.5 truncate"
+                className="text-sm mt-0.5 truncate"
                 style={{ color: "var(--text-secondary)" }}
               >
                 {plan.content.split("\n")[0]?.slice(0, 80) || "(empty)"}
@@ -135,13 +135,13 @@ export function PlansTab({ claudePath }: Props) {
               }}
             >
               <span
-                className="text-xs font-semibold"
+                className="text-sm font-semibold"
                 style={{ color: "var(--text-primary)" }}
               >
                 {selectedPlan.name}
               </span>
               <span
-                className="text-xs"
+                className="text-sm"
                 style={{ color: "var(--text-muted)" }}
               >
                 {formatDate(selectedPlan.modified)}

@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 interface Props {
   currentPath: string;
@@ -19,7 +21,6 @@ export function FolderSelector({ currentPath, onSelect }: Props) {
       });
       if (selected) {
         const path = typeof selected === "string" ? selected : selected;
-        // If they selected a folder that has .claude in it, use that
         onSelect(path);
       }
     } catch {
@@ -38,16 +39,11 @@ export function FolderSelector({ currentPath, onSelect }: Props) {
   if (showInput) {
     return (
       <form onSubmit={handleSubmit} className="flex items-center gap-1">
-        <input
+        <Input
           type="text"
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
-          className="text-xs px-2 py-1 rounded border w-64"
-          style={{
-            backgroundColor: "var(--search-bg)",
-            color: "var(--text-primary)",
-            borderColor: "var(--search-border)",
-          }}
+          className="h-7 text-sm w-64"
           placeholder="Path to .claude folder..."
           autoFocus
           onBlur={() => setShowInput(false)}
@@ -58,35 +54,30 @@ export function FolderSelector({ currentPath, onSelect }: Props) {
 
   return (
     <div className="flex items-center gap-1">
-      <button
+      <Button
+        variant="outline"
+        size="sm"
         onClick={handleBrowse}
-        className="text-xs px-2 py-1 rounded cursor-pointer"
-        style={{
-          backgroundColor: "var(--bg-tertiary)",
-          color: "var(--text-secondary)",
-          border: "1px solid var(--border)",
-        }}
         title="Browse for folder"
+        className="h-7 px-2"
       >
-        📁
-      </button>
-      <button
+        Browse
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
         onClick={() => {
           setInputValue(currentPath);
           setShowInput(true);
         }}
-        className="text-xs px-2 py-1 rounded truncate max-w-[200px] cursor-pointer"
-        style={{
-          backgroundColor: "var(--bg-tertiary)",
-          color: "var(--text-muted)",
-          border: "1px solid var(--border)",
-        }}
+        className="h-7 text-sm truncate max-w-[200px]"
+        style={{ color: "var(--text-muted)" }}
         title={currentPath}
       >
         {currentPath
           ? currentPath.replace(/^\/home\/[^/]+/, "~").replace(/^\/root/, "~")
           : "No folder selected"}
-      </button>
+      </Button>
     </div>
   );
 }
