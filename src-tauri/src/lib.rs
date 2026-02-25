@@ -1,7 +1,8 @@
 mod scanner;
 
 use scanner::{
-    ClaudeFolder, CommandEntry, HookConfig, PlanEntry, SessionEntry, SessionMessage, SkillEntry,
+    ClaudeFolder, CommandEntry, ContentSearchResult, HookConfig, PlanEntry, SessionEntry,
+    SessionMessage, SkillEntry,
 };
 use std::path::PathBuf;
 use tauri::async_runtime;
@@ -75,6 +76,12 @@ async fn list_commands(path: String) -> Result<Vec<CommandEntry>, String> {
         .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+fn search_sessions(path: String, query: String) -> Result<Vec<ContentSearchResult>, String> {
+    let path = PathBuf::from(&path);
+    scanner::search_sessions(&path, &query).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -91,6 +98,7 @@ pub fn run() {
             list_plans,
             list_hooks,
             list_commands,
+            search_sessions,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

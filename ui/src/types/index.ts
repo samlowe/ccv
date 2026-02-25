@@ -63,6 +63,12 @@ export interface CommandEntry {
   description: string | null;
 }
 
+export interface ContentSearchResult {
+  session_id: string;
+  match_count: number;
+  snippet: string | null;
+}
+
 export type TabType = "sessions" | "skills" | "plans" | "hooks" | "commands";
 
 export type ThemeName =

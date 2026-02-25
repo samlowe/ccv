@@ -3,6 +3,7 @@ import type {
   ClaudeFolder,
   SessionEntry,
   SessionMessage,
+  ContentSearchResult,
   SkillEntry,
   PlanEntry,
   HookConfig,
@@ -23,6 +24,13 @@ export async function listSessions(path: string): Promise<SessionEntry[]> {
 
 export async function loadSession(path: string): Promise<SessionMessage[]> {
   return invoke<SessionMessage[]>("load_session", { path });
+}
+
+export async function searchSessions(
+  path: string,
+  query: string,
+): Promise<ContentSearchResult[]> {
+  return invoke<ContentSearchResult[]>("search_sessions", { path, query });
 }
 
 export async function listSkills(path: string): Promise<SkillEntry[]> {

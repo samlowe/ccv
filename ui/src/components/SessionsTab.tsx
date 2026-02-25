@@ -1,11 +1,12 @@
-import { ChevronLeft, ChevronRight, Copy, Loader2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Copy, Loader2, Search, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 
-import { listSessions, loadSession } from "../hooks/useTauri";
-import type { SessionEntry, SessionMessage } from "../types";
+import { listSessions, loadSession, searchSessions } from "../hooks/useTauri";
+import type { ContentSearchResult, SessionEntry, SessionMessage } from "../types";
 import { ChatView } from "./ChatView";
 import { SearchFilter } from "./SearchFilter";
 
@@ -41,9 +42,10 @@ interface SessionCardProps {
   isSelected: boolean;
   onSelect: (session: SessionEntry) => void;
   onCopyId: (id: string) => void;
+  matchInfo?: ContentSearchResult;
 }
 
-function SessionCard({ session, isSelected, onSelect, onCopyId }: SessionCardProps) {
+function SessionCard({ session, isSelected, onSelect, onCopyId, matchInfo }: SessionCardProps) {
   const cardClassName = isSelected ? "bg-accent border-primary" : "hover:bg-accent/50";
 
   function handleCopyClick(e: React.MouseEvent) {
@@ -78,7 +80,23 @@ function SessionCard({ session, isSelected, onSelect, onCopyId }: SessionCardPro
         <CardDescription className="truncate text-xs">{session.project}</CardDescription>
       </CardHeader>
       <CardContent>
-        <div className="text-xs truncate italic">{session.first_message || "(no preview)"}</div>
+        {matchInfo ? (
+          <>
+            <div className="text-xs flex items-center gap-1.5 mb-1 text-primary">
+              <Search className="h-3 w-3 shrink-0" />
+              <span>
+                {matchInfo.match_count} match{matchInfo.match_count !== 1 ? "es" : ""}
+              </span>
+            </div>
+            {matchInfo.snippet && (
+              <div className="text-xs line-clamp-2 mb-1 text-muted-foreground">
+                {matchInfo.snippet}
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="text-xs truncate italic">{session.first_message || "(no preview)"}</div>
+        )}
         <div className="flex items-center gap-1 mt-1.5 text-xs">
           <span>{formatSessionDate(session.timestamp)}</span>
           <span>·</span>
@@ -123,6 +141,7 @@ interface SessionListBodyProps {
   selectedSession: SessionEntry | null;
   onSelectSession: (session: SessionEntry) => void;
   onCopyId: (id: string) => void;
+  searchMatchMap: Map<string, ContentSearchResult> | null;
 }
 
 function SessionListBody({
@@ -132,6 +151,7 @@ function SessionListBody({
   selectedSession,
   onSelectSession,
   onCopyId,
+  searchMatchMap,
 }: SessionListBodyProps) {
   if (loading) {
     return (
@@ -155,6 +175,7 @@ function SessionListBody({
           isSelected={selectedSession?.id === session.id}
           onSelect={onSelectSession}
           onCopyId={onCopyId}
+          matchInfo={searchMatchMap?.get(session.id)}
         />
       ))}
     </>
@@ -197,6 +218,79 @@ function MainContent({ selectedSession, messages, loadingMessages }: MainContent
   );
 }
 
+interface ContentSearchBarProps {
+  searchQuery: string;
+  onSearchQueryChange: (value: string) => void;
+  searchResults: ContentSearchResult[] | null;
+  searching: boolean;
+  onSearch: () => void;
+  onClear: () => void;
+}
+
+function ContentSearchBar({
+  searchQuery,
+  onSearchQueryChange,
+  searchResults,
+  searching,
+  onSearch,
+  onClear,
+}: ContentSearchBarProps) {
+  return (
+    <div className="px-3 py-2 border-b shrink-0 space-y-1.5">
+      <form
+        className="flex items-center gap-1.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSearch();
+        }}
+      >
+        <Input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => onSearchQueryChange(e.target.value)}
+          placeholder="Search in sessions..."
+          className="text-sm flex-1"
+        />
+        {searchResults !== null ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onClear}
+            className="h-8 w-8 p-0 shrink-0"
+            title="Clear search"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            variant="ghost"
+            size="sm"
+            disabled={searching || !searchQuery.trim()}
+            className="h-8 w-8 p-0 shrink-0"
+            title="Search content"
+          >
+            {searching ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Search className="h-4 w-4" />
+            )}
+          </Button>
+        )}
+      </form>
+      {searching && (
+        <div className="text-xs text-muted-foreground">Searching session content...</div>
+      )}
+      {searchResults !== null && !searching && (
+        <div className="text-xs text-muted-foreground">
+          {searchResults.length} session{searchResults.length !== 1 ? "s" : ""} matched
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface Props {
   claudePath: string;
 }
@@ -210,6 +304,11 @@ export function SessionsTab({ claudePath }: Props) {
   const [loading, setLoading] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
 
+  // Content search state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<ContentSearchResult[] | null>(null);
+  const [searching, setSearching] = useState(false);
+
   useEffect(() => {
     if (!claudePath) return;
     setLoading(true);
@@ -221,13 +320,34 @@ export function SessionsTab({ claudePath }: Props) {
 
   useEffect(() => {
     setPage(0);
-  }, [filter]);
+  }, [filter, searchResults]);
+
+  // Build a lookup map from search results for quick access
+  const searchMatchMap = useMemo(() => {
+    if (!searchResults) return null;
+    const map = new Map<string, ContentSearchResult>();
+    for (const r of searchResults) {
+      map.set(r.session_id, r);
+    }
+    return map;
+  }, [searchResults]);
 
   const filteredSessions = useMemo(() => {
+    let list = sessions;
+
+    // Apply content search filter (by session ID)
+    if (searchMatchMap) {
+      list = list.filter((s) => searchMatchMap.has(s.id));
+    }
+
+    // Apply title/project filter on top
     const trimmed = filter.trim();
-    if (!trimmed) return sessions;
-    return sessions.filter((s) => sessionMatchesFilter(s, trimmed));
-  }, [sessions, filter]);
+    if (trimmed) {
+      list = list.filter((s) => sessionMatchesFilter(s, trimmed));
+    }
+
+    return list;
+  }, [sessions, filter, searchMatchMap]);
 
   const totalPages = Math.max(1, Math.ceil(filteredSessions.length / PAGE_SIZE));
   const paginatedSessions = useMemo(() => {
@@ -252,6 +372,25 @@ export function SessionsTab({ claudePath }: Props) {
     navigator.clipboard.writeText(id);
   }
 
+  const handleSearch = useCallback(async () => {
+    const q = searchQuery.trim();
+    if (!q || !claudePath) return;
+    setSearching(true);
+    try {
+      const results = await searchSessions(claudePath, q);
+      setSearchResults(results);
+    } catch {
+      setSearchResults([]);
+    } finally {
+      setSearching(false);
+    }
+  }, [searchQuery, claudePath]);
+
+  const clearSearch = useCallback(() => {
+    setSearchQuery("");
+    setSearchResults(null);
+  }, []);
+
   function goToPreviousPage() {
     setPage((p) => Math.max(0, p - 1));
   }
@@ -269,6 +408,16 @@ export function SessionsTab({ claudePath }: Props) {
           placeholder="Filter sessions..."
           resultCount={filteredSessions.length}
         />
+
+        <ContentSearchBar
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
+          searchResults={searchResults}
+          searching={searching}
+          onSearch={handleSearch}
+          onClear={clearSearch}
+        />
+
         <div className="flex-1 overflow-y-auto p-2 space-y-2">
           <SessionListBody
             loading={loading}
@@ -277,6 +426,7 @@ export function SessionsTab({ claudePath }: Props) {
             selectedSession={selectedSession}
             onSelectSession={handleSelectSession}
             onCopyId={handleCopyId}
+            searchMatchMap={searchMatchMap}
           />
         </div>
         <PaginationBar
