@@ -237,41 +237,69 @@ fn parse_codex_session_summary(
             Err(_) => continue,
         };
 
-        // Codex JSONL uses "type" field for event types
-        let event_type = value.get("type").and_then(|t| t.as_str()).unwrap_or("");
-
-        // Count user and assistant messages
-        let role = value.get("role").and_then(|r| r.as_str()).unwrap_or("");
-        if role == "user" || role == "assistant" || event_type == "user" || event_type == "assistant"
-        {
-            message_count += 1;
-        }
-
-        // Extract timestamp
+        // Extract timestamp from RolloutLine wrapper
         if first_timestamp.is_none() {
             if let Some(ts) = value.get("timestamp").and_then(|t| t.as_str()) {
                 first_timestamp = Some(ts.to_string());
-            } else if let Some(ts) = value.get("created_at").and_then(|t| t.as_str()) {
-                first_timestamp = Some(ts.to_string());
             }
         }
 
-        // Extract first user message
-        if first_user_message.is_none()
-            && (role == "user" || event_type == "user" || event_type == "message")
-        {
-            let text = extract_codex_message_text(&value);
-            if !text.is_empty() {
-                let truncated = if text.len() > 200 {
-                    format!("{}...", safe_truncate(&text, 200))
-                } else {
-                    text
-                };
-                first_user_message = Some(truncated);
+        let line_type = value.get("type").and_then(|t| t.as_str()).unwrap_or("");
+        let payload = value.get("payload");
+
+        match line_type {
+            "event_msg" => {
+                if let Some(p) = payload {
+                    let event_type = p.get("type").and_then(|t| t.as_str()).unwrap_or("");
+                    match event_type {
+                        "user_message" => {
+                            message_count += 1;
+                            if first_user_message.is_none() {
+                                if let Some(msg) = p.get("message").and_then(|m| m.as_str()) {
+                                    if !msg.is_empty() {
+                                        first_user_message = Some(truncate_message(msg, 200));
+                                    }
+                                }
+                            }
+                        }
+                        "agent_message" => {
+                            message_count += 1;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            "response_item" => {
+                if let Some(p) = payload {
+                    let item_type = p.get("type").and_then(|t| t.as_str()).unwrap_or("");
+                    if item_type == "message" {
+                        message_count += 1;
+                        let role = p.get("role").and_then(|r| r.as_str()).unwrap_or("");
+                        if first_user_message.is_none() && role == "user" {
+                            let text = extract_content_items_text(p);
+                            if !text.is_empty() {
+                                first_user_message = Some(truncate_message(&text, 200));
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {
+                // Legacy format fallback: bare objects without RolloutLine wrapper
+                let role = value.get("role").and_then(|r| r.as_str()).unwrap_or("");
+                if role == "user" || role == "assistant" {
+                    message_count += 1;
+                    if first_user_message.is_none() && role == "user" {
+                        let text = extract_content_items_text(&value);
+                        if !text.is_empty() {
+                            first_user_message = Some(truncate_message(&text, 200));
+                        }
+                    }
+                }
             }
         }
 
-        if message_count > 50 && first_user_message.is_some() {
+        if message_count > 100 && first_user_message.is_some() {
             break;
         }
     }
@@ -279,36 +307,44 @@ fn parse_codex_session_summary(
     Ok((first_user_message, first_timestamp, message_count))
 }
 
-fn extract_codex_message_text(value: &serde_json::Value) -> String {
-    // Try various Codex message formats
-    if let Some(content) = value.get("content").and_then(|c| c.as_str()) {
-        return content.to_string();
+/// Extract text from a ResponseItem's content array (input_text / output_text items)
+fn extract_content_items_text(item: &serde_json::Value) -> String {
+    if let Some(arr) = item.get("content").and_then(|c| c.as_array()) {
+        let texts: Vec<String> = arr
+            .iter()
+            .filter_map(|ci| {
+                let ci_type = ci.get("type").and_then(|t| t.as_str()).unwrap_or("");
+                if ci_type == "input_text" || ci_type == "output_text" || ci_type == "text" {
+                    ci.get("text").and_then(|t| t.as_str()).map(String::from)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        return texts.join("\n");
     }
-    if let Some(msg) = value.get("message") {
-        if let Some(content) = msg.get("content").and_then(|c| c.as_str()) {
-            return content.to_string();
-        }
-        if let Some(arr) = msg.get("content").and_then(|c| c.as_array()) {
-            return arr
-                .iter()
-                .filter_map(|item| {
-                    if item.get("type").and_then(|t| t.as_str()) == Some("text") {
-                        item.get("text").and_then(|t| t.as_str()).map(String::from)
-                    } else if item.get("type").and_then(|t| t.as_str()) == Some("input_text") {
-                        item.get("text").and_then(|t| t.as_str()).map(String::from)
-                    } else {
-                        None
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(" ");
-        }
-    }
-    // Try top-level text
-    if let Some(text) = value.get("text").and_then(|t| t.as_str()) {
-        return text.to_string();
+    // Fallback: try content as string
+    if let Some(s) = item.get("content").and_then(|c| c.as_str()) {
+        return s.to_string();
     }
     String::new()
+}
+
+fn truncate_message(s: &str, max: usize) -> String {
+    if s.len() > max {
+        format!("{}...", safe_truncate(s, max))
+    } else {
+        s.to_string()
+    }
+}
+
+fn truncate_preview(v: &serde_json::Value, max: usize) -> String {
+    let s = if v.is_string() {
+        v.as_str().unwrap_or("").to_string()
+    } else {
+        serde_json::to_string_pretty(v).unwrap_or_default()
+    };
+    truncate_message(&s, max)
 }
 
 fn load_codex_session(
@@ -329,109 +365,178 @@ fn load_codex_session(
             Err(_) => continue,
         };
 
-        let event_type = value.get("type").and_then(|t| t.as_str()).unwrap_or("");
-        let role = value.get("role").and_then(|r| r.as_str()).unwrap_or("");
-
         let timestamp = value
             .get("timestamp")
-            .or_else(|| value.get("created_at"))
             .and_then(|t| t.as_str())
             .map(String::from);
 
-        // Determine the effective role
-        let effective_role = if !role.is_empty() {
-            role.to_string()
-        } else if event_type == "user" || event_type == "message" {
-            "user".to_string()
-        } else if event_type == "assistant" || event_type == "response" {
-            "assistant".to_string()
-        } else {
-            continue; // Skip non-message events
-        };
+        let line_type = value.get("type").and_then(|t| t.as_str()).unwrap_or("");
+        let payload = value.get("payload");
 
-        let text = extract_codex_message_text(&value);
-
-        // Check for tool calls in the response
-        let tool_calls = value
-            .get("message")
-            .and_then(|m| m.get("tool_calls"))
-            .and_then(|tc| tc.as_array())
-            .or_else(|| {
-                value
-                    .get("output")
-                    .and_then(|o| o.as_array())
-            });
-
-        if !text.is_empty() {
-            messages.push(SessionMessage {
-                role: effective_role.clone(),
-                content: text,
-                timestamp: timestamp.clone(),
-                message_type: "text".to_string(),
-                tool_use: None,
-                tool_result: None,
-            });
-        }
-
-        if let Some(calls) = tool_calls {
-            for call in calls {
-                let call_type = call.get("type").and_then(|t| t.as_str()).unwrap_or("");
-
-                if call_type == "function_call" || call_type == "tool_use" {
-                    let name = call
-                        .get("name")
-                        .or_else(|| call.get("function").and_then(|f| f.get("name")))
-                        .and_then(|n| n.as_str())
-                        .unwrap_or("unknown")
-                        .to_string();
-
-                    let input_preview = call
-                        .get("arguments")
-                        .or_else(|| call.get("input"))
-                        .or_else(|| call.get("function").and_then(|f| f.get("arguments")))
-                        .map(|v| {
-                            let s = if v.is_string() {
-                                v.as_str().unwrap_or("").to_string()
-                            } else {
-                                serde_json::to_string_pretty(v).unwrap_or_default()
-                            };
-                            if s.len() > 500 {
-                                format!("{}...", safe_truncate(&s, 500))
-                            } else {
-                                s
+        match line_type {
+            "event_msg" => {
+                if let Some(p) = payload {
+                    let event_type = p.get("type").and_then(|t| t.as_str()).unwrap_or("");
+                    match event_type {
+                        "user_message" => {
+                            let msg = p.get("message").and_then(|m| m.as_str()).unwrap_or("");
+                            if !msg.is_empty() {
+                                messages.push(SessionMessage {
+                                    role: "user".to_string(),
+                                    content: msg.to_string(),
+                                    timestamp: timestamp.clone(),
+                                    message_type: "text".to_string(),
+                                    tool_use: None,
+                                    tool_result: None,
+                                });
                             }
-                        })
-                        .unwrap_or_default();
-
-                    messages.push(SessionMessage {
-                        role: effective_role.clone(),
-                        content: String::new(),
-                        timestamp: timestamp.clone(),
-                        message_type: "tool_use".to_string(),
-                        tool_use: Some(ToolUseInfo {
-                            name,
-                            input_preview,
-                        }),
-                        tool_result: None,
-                    });
-                } else if call_type == "function_call_output" {
-                    let output = call
-                        .get("output")
-                        .and_then(|o| o.as_str())
-                        .unwrap_or("");
-                    if !output.is_empty() {
-                        let truncated = if output.len() > 1000 {
-                            format!("{}...", safe_truncate(output, 1000))
-                        } else {
-                            output.to_string()
-                        };
+                        }
+                        "agent_message" => {
+                            let msg = p.get("message").and_then(|m| m.as_str()).unwrap_or("");
+                            if !msg.is_empty() {
+                                messages.push(SessionMessage {
+                                    role: "assistant".to_string(),
+                                    content: msg.to_string(),
+                                    timestamp: timestamp.clone(),
+                                    message_type: "text".to_string(),
+                                    tool_use: None,
+                                    tool_result: None,
+                                });
+                            }
+                        }
+                        "exec_command_begin" => {
+                            let cmd = p.get("command")
+                                .and_then(|c| c.as_array())
+                                .map(|arr| arr.iter()
+                                    .filter_map(|v| v.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join(" "))
+                                .or_else(|| p.get("command").and_then(|c| c.as_str()).map(String::from))
+                                .unwrap_or_else(|| "shell".to_string());
+                            messages.push(SessionMessage {
+                                role: "assistant".to_string(),
+                                content: String::new(),
+                                timestamp: timestamp.clone(),
+                                message_type: "tool_use".to_string(),
+                                tool_use: Some(ToolUseInfo {
+                                    name: "shell".to_string(),
+                                    input_preview: truncate_message(&cmd, 500),
+                                }),
+                                tool_result: None,
+                            });
+                        }
+                        "exec_command_end" => {
+                            let output = p.get("aggregated_output")
+                                .and_then(|o| o.as_str())
+                                .unwrap_or("");
+                            let exit_code = p.get("exit_code")
+                                .and_then(|e| e.as_i64())
+                                .map(|c| format!(" (exit {})", c))
+                                .unwrap_or_default();
+                            if !output.is_empty() {
+                                messages.push(SessionMessage {
+                                    role: "assistant".to_string(),
+                                    content: String::new(),
+                                    timestamp: timestamp.clone(),
+                                    message_type: "tool_result".to_string(),
+                                    tool_use: None,
+                                    tool_result: Some(truncate_message(
+                                        &format!("{}{}", output, exit_code),
+                                        2000,
+                                    )),
+                                });
+                            }
+                        }
+                        _ => {} // Skip turn_started, turn_complete, token_count, etc.
+                    }
+                }
+            }
+            "response_item" => {
+                if let Some(p) = payload {
+                    let item_type = p.get("type").and_then(|t| t.as_str()).unwrap_or("");
+                    match item_type {
+                        "message" => {
+                            let role = p.get("role").and_then(|r| r.as_str()).unwrap_or("assistant");
+                            let text = extract_content_items_text(p);
+                            if !text.is_empty() {
+                                messages.push(SessionMessage {
+                                    role: role.to_string(),
+                                    content: text,
+                                    timestamp: timestamp.clone(),
+                                    message_type: "text".to_string(),
+                                    tool_use: None,
+                                    tool_result: None,
+                                });
+                            }
+                        }
+                        "function_call" | "local_shell_call" | "custom_tool_call" => {
+                            let name = p.get("name")
+                                .and_then(|n| n.as_str())
+                                .unwrap_or("tool")
+                                .to_string();
+                            let input_preview = p.get("arguments")
+                                .or_else(|| p.get("input"))
+                                .map(|v| truncate_preview(v, 500))
+                                .or_else(|| {
+                                    // local_shell_call has action.command
+                                    p.get("action").and_then(|a| a.get("command"))
+                                        .map(|v| truncate_preview(v, 500))
+                                })
+                                .unwrap_or_default();
+                            messages.push(SessionMessage {
+                                role: "assistant".to_string(),
+                                content: String::new(),
+                                timestamp: timestamp.clone(),
+                                message_type: "tool_use".to_string(),
+                                tool_use: Some(ToolUseInfo {
+                                    name,
+                                    input_preview,
+                                }),
+                                tool_result: None,
+                            });
+                        }
+                        "function_call_output" | "custom_tool_call_output" => {
+                            let output_text = p.get("output")
+                                .map(|o| {
+                                    // output can be string or {body, success}
+                                    if let Some(s) = o.as_str() {
+                                        s.to_string()
+                                    } else if let Some(body) = o.get("body").and_then(|b| b.as_str()) {
+                                        body.to_string()
+                                    } else {
+                                        serde_json::to_string_pretty(o).unwrap_or_default()
+                                    }
+                                })
+                                .unwrap_or_default();
+                            if !output_text.is_empty() {
+                                messages.push(SessionMessage {
+                                    role: "assistant".to_string(),
+                                    content: String::new(),
+                                    timestamp: timestamp.clone(),
+                                    message_type: "tool_result".to_string(),
+                                    tool_use: None,
+                                    tool_result: Some(truncate_message(&output_text, 2000)),
+                                });
+                            }
+                        }
+                        _ => {} // Skip reasoning, web_search_call, etc.
+                    }
+                }
+            }
+            _ => {
+                // Legacy format fallback: bare ResponseItem without RolloutLine wrapper
+                let role = value.get("role").and_then(|r| r.as_str()).unwrap_or("");
+                let item_type = value.get("type").and_then(|t| t.as_str()).unwrap_or("");
+                if item_type == "message" && !role.is_empty() {
+                    let text = extract_content_items_text(&value);
+                    if !text.is_empty() {
                         messages.push(SessionMessage {
-                            role: effective_role.clone(),
-                            content: String::new(),
+                            role: role.to_string(),
+                            content: text,
                             timestamp: timestamp.clone(),
-                            message_type: "tool_result".to_string(),
+                            message_type: "text".to_string(),
                             tool_use: None,
-                            tool_result: Some(truncated),
+                            tool_result: None,
                         });
                     }
                 }

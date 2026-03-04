@@ -32,12 +32,17 @@ impl Provider for CursorProvider {
             .as_ref()
             .is_some_and(|h| h.join("rules").exists());
 
+        // Check both workspaceStorage (SQLite) and ~/.cursor/projects (agent-transcripts)
+        let has_agent_transcripts = cursor_home
+            .as_ref()
+            .is_some_and(|h| h.join("projects").exists());
+
         ProviderInfo {
             id: "cursor".to_string(),
             name: "Cursor".to_string(),
             home_path: self.path.to_string_lossy().to_string(),
             capabilities: ProviderCapabilities {
-                has_sessions: ws_dir.exists(),
+                has_sessions: ws_dir.exists() || has_agent_transcripts,
                 has_instructions,
                 has_config: settings_file.exists(),
                 has_skills: false,
@@ -50,66 +55,141 @@ impl Provider for CursorProvider {
     }
 
     fn list_sessions(&self) -> Result<Vec<SessionEntry>, Box<dyn std::error::Error>> {
-        let ws_dir = self.workspace_storage_dir();
         let mut sessions = Vec::new();
 
-        if !ws_dir.exists() {
-            return Ok(sessions);
+        // Source 1: workspaceStorage SQLite databases
+        let ws_dir = self.workspace_storage_dir();
+        if ws_dir.exists() {
+            for entry in fs::read_dir(&ws_dir)? {
+                let entry = entry?;
+                let workspace_path = entry.path();
+
+                if !workspace_path.is_dir() {
+                    continue;
+                }
+
+                let vscdb_path = workspace_path.join("state.vscdb");
+                if !vscdb_path.exists() {
+                    continue;
+                }
+
+                let project_name = read_workspace_project_name(&workspace_path);
+
+                let metadata = fs::metadata(&vscdb_path)?;
+                let size_bytes = metadata.len();
+
+                let workspace_id = workspace_path
+                    .file_name()
+                    .and_then(|f| f.to_str())
+                    .unwrap_or("unknown")
+                    .to_string();
+
+                let modified = metadata.modified().ok().map(|t| {
+                    let datetime: chrono::DateTime<chrono::Utc> = t.into();
+                    datetime.to_rfc3339()
+                });
+
+                let chat_info = get_cursor_chat_summary(&vscdb_path).unwrap_or_default();
+
+                sessions.push(SessionEntry {
+                    id: workspace_id,
+                    path: vscdb_path.to_string_lossy().to_string(),
+                    project: project_name,
+                    timestamp: modified,
+                    first_message: chat_info.first_message,
+                    message_count: chat_info.message_count,
+                    size_bytes,
+                });
+            }
         }
 
-        for entry in fs::read_dir(&ws_dir)? {
-            let entry = entry?;
-            let workspace_path = entry.path();
+        // Source 2: ~/.cursor/projects/*/agent-transcripts/*.txt
+        if let Some(cursor_home) = self.cursor_home_dir() {
+            let projects_dir = cursor_home.join("projects");
+            if projects_dir.exists() {
+                if let Ok(project_entries) = fs::read_dir(&projects_dir) {
+                    for project_entry in project_entries.filter_map(|e| e.ok()) {
+                        let project_path = project_entry.path();
+                        if !project_path.is_dir() {
+                            continue;
+                        }
 
-            if !workspace_path.is_dir() {
-                continue;
+                        let transcripts_dir = project_path.join("agent-transcripts");
+                        if !transcripts_dir.exists() {
+                            continue;
+                        }
+
+                        // Derive project name from directory name (e.g., "home-user-repo" -> "repo")
+                        let project_dir_name = project_path
+                            .file_name()
+                            .and_then(|f| f.to_str())
+                            .unwrap_or("unknown");
+                        let project_name = project_dir_name
+                            .rsplit('-')
+                            .next()
+                            .unwrap_or(project_dir_name)
+                            .to_string();
+
+                        if let Ok(transcript_entries) = fs::read_dir(&transcripts_dir) {
+                            for t_entry in transcript_entries.filter_map(|e| e.ok()) {
+                                let t_path = t_entry.path();
+                                if !t_path.is_file() {
+                                    continue;
+                                }
+
+                                let ext = t_path.extension().and_then(|e| e.to_str()).unwrap_or("");
+                                if ext != "txt" {
+                                    continue;
+                                }
+
+                                let metadata = match fs::metadata(&t_path) {
+                                    Ok(m) => m,
+                                    Err(_) => continue,
+                                };
+                                let size_bytes = metadata.len();
+
+                                let session_id = t_path
+                                    .file_stem()
+                                    .and_then(|f| f.to_str())
+                                    .unwrap_or("unknown")
+                                    .to_string();
+
+                                let modified = metadata.modified().ok().map(|t| {
+                                    let datetime: chrono::DateTime<chrono::Utc> = t.into();
+                                    datetime.to_rfc3339()
+                                });
+
+                                let summary = parse_agent_transcript_summary(&t_path);
+
+                                sessions.push(SessionEntry {
+                                    id: session_id,
+                                    path: t_path.to_string_lossy().to_string(),
+                                    project: project_name.clone(),
+                                    timestamp: modified,
+                                    first_message: summary.first_message,
+                                    message_count: summary.message_count,
+                                    size_bytes,
+                                });
+                            }
+                        }
+                    }
+                }
             }
-
-            let vscdb_path = workspace_path.join("state.vscdb");
-            if !vscdb_path.exists() {
-                continue;
-            }
-
-            // Read workspace.json to get the project path
-            let project_name = read_workspace_project_name(&workspace_path);
-
-            let metadata = fs::metadata(&vscdb_path)?;
-            let size_bytes = metadata.len();
-
-            // Use the workspace hash as session ID
-            let workspace_id = workspace_path
-                .file_name()
-                .and_then(|f| f.to_str())
-                .unwrap_or("unknown")
-                .to_string();
-
-            let modified = metadata.modified().ok().map(|t| {
-                let datetime: chrono::DateTime<chrono::Utc> = t.into();
-                datetime.to_rfc3339()
-            });
-
-            // Try to get chat count from the database
-            let chat_info = get_cursor_chat_summary(&vscdb_path).unwrap_or_default();
-
-            sessions.push(SessionEntry {
-                id: workspace_id,
-                path: vscdb_path.to_string_lossy().to_string(),
-                project: project_name,
-                timestamp: modified,
-                first_message: chat_info.first_message,
-                message_count: chat_info.message_count,
-                size_bytes,
-            });
         }
 
         sessions.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
-        // Filter out workspaces with no chats
+        // Filter out sessions with no messages
         sessions.retain(|s| s.message_count > 0);
         Ok(sessions)
     }
 
     fn load_session(&self, path: &str) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
-        load_cursor_session(Path::new(path))
+        let p = Path::new(path);
+        if p.extension().and_then(|e| e.to_str()) == Some("txt") {
+            load_agent_transcript(p)
+        } else {
+            load_cursor_session(p)
+        }
     }
 
     fn list_instructions(&self) -> Result<Vec<InstructionEntry>, Box<dyn std::error::Error>> {
@@ -571,4 +651,197 @@ fn extract_cursor_legacy_session_messages(
             }
         }
     }
+}
+
+// --- Agent transcript (.txt) parsing ---
+// Cursor stores agent transcripts as plain text files with XML-like tags:
+//   <user_query>...</user_query>
+//   <cursor_commands>...</cursor_commands>
+//   <system_reminder>...</system_reminder>
+// Content between tags may span multiple lines.
+
+#[derive(Default)]
+struct AgentTranscriptSummary {
+    first_message: Option<String>,
+    message_count: usize,
+}
+
+fn parse_agent_transcript_summary(path: &Path) -> AgentTranscriptSummary {
+    let content = match fs::read_to_string(path) {
+        Ok(c) => c,
+        Err(_) => return AgentTranscriptSummary::default(),
+    };
+
+    let mut summary = AgentTranscriptSummary::default();
+
+    // Count tagged sections as messages
+    let mut pos = 0;
+    while pos < content.len() {
+        if let Some(tag_start) = content[pos..].find('<') {
+            let abs_start = pos + tag_start;
+            if let Some(tag_end) = content[abs_start..].find('>') {
+                let tag_name_full = &content[abs_start + 1..abs_start + tag_end];
+                // Skip closing tags
+                if tag_name_full.starts_with('/') {
+                    pos = abs_start + tag_end + 1;
+                    continue;
+                }
+                let tag_name = tag_name_full.split_whitespace().next().unwrap_or("");
+                let closing_tag = format!("</{}>", tag_name);
+                if let Some(close_pos) = content[abs_start..].find(&closing_tag) {
+                    let inner_start = abs_start + tag_end + 1;
+                    let inner_end = abs_start + close_pos;
+                    let inner = content[inner_start..inner_end].trim();
+
+                    if tag_name == "user_query" {
+                        summary.message_count += 1;
+                        if summary.first_message.is_none() && !inner.is_empty() {
+                            summary.first_message = Some(if inner.len() > 200 {
+                                format!("{}...", safe_truncate(inner, 200))
+                            } else {
+                                inner.to_string()
+                            });
+                        }
+                    } else if tag_name == "cursor_commands" || tag_name == "antml_response" {
+                        summary.message_count += 1;
+                    }
+
+                    pos = abs_start + close_pos + closing_tag.len();
+                    continue;
+                }
+            }
+            pos = abs_start + 1;
+        } else {
+            break;
+        }
+    }
+
+    // If no XML tags found, treat each non-empty paragraph as a message
+    if summary.message_count == 0 {
+        let paragraphs: Vec<&str> = content
+            .split("\n\n")
+            .filter(|p| !p.trim().is_empty())
+            .collect();
+        summary.message_count = paragraphs.len();
+        if let Some(first) = paragraphs.first() {
+            let trimmed = first.trim();
+            summary.first_message = Some(if trimmed.len() > 200 {
+                format!("{}...", safe_truncate(trimmed, 200))
+            } else {
+                trimmed.to_string()
+            });
+        }
+    }
+
+    summary
+}
+
+fn load_agent_transcript(
+    path: &Path,
+) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
+    let content = fs::read_to_string(path)?;
+    let mut messages = Vec::new();
+
+    let mut pos = 0;
+    while pos < content.len() {
+        if let Some(tag_start) = content[pos..].find('<') {
+            let abs_start = pos + tag_start;
+            if let Some(tag_end) = content[abs_start..].find('>') {
+                let tag_name_full = &content[abs_start + 1..abs_start + tag_end];
+                if tag_name_full.starts_with('/') {
+                    pos = abs_start + tag_end + 1;
+                    continue;
+                }
+                let tag_name = tag_name_full.split_whitespace().next().unwrap_or("");
+                let closing_tag = format!("</{}>", tag_name);
+                if let Some(close_pos) = content[abs_start..].find(&closing_tag) {
+                    let inner_start = abs_start + tag_end + 1;
+                    let inner_end = abs_start + close_pos;
+                    let inner = content[inner_start..inner_end].trim();
+
+                    match tag_name {
+                        "user_query" => {
+                            if !inner.is_empty() {
+                                messages.push(SessionMessage {
+                                    role: "user".to_string(),
+                                    content: inner.to_string(),
+                                    timestamp: None,
+                                    message_type: "text".to_string(),
+                                    tool_use: None,
+                                    tool_result: None,
+                                });
+                            }
+                        }
+                        "cursor_commands" => {
+                            if !inner.is_empty() {
+                                messages.push(SessionMessage {
+                                    role: "assistant".to_string(),
+                                    content: String::new(),
+                                    timestamp: None,
+                                    message_type: "tool_use".to_string(),
+                                    tool_use: Some(ToolUseInfo {
+                                        name: "cursor_commands".to_string(),
+                                        input_preview: if inner.len() > 500 {
+                                            format!("{}...", safe_truncate(inner, 500))
+                                        } else {
+                                            inner.to_string()
+                                        },
+                                    }),
+                                    tool_result: None,
+                                });
+                            }
+                        }
+                        "system_reminder" => {
+                            // Skip system reminders
+                        }
+                        _ => {
+                            // Any other tagged content — show as assistant message
+                            if !inner.is_empty() {
+                                messages.push(SessionMessage {
+                                    role: "assistant".to_string(),
+                                    content: inner.to_string(),
+                                    timestamp: None,
+                                    message_type: "text".to_string(),
+                                    tool_use: None,
+                                    tool_result: None,
+                                });
+                            }
+                        }
+                    }
+
+                    pos = abs_start + close_pos + closing_tag.len();
+                    continue;
+                }
+            }
+            pos = abs_start + 1;
+        } else {
+            // No more tags; add remaining text as assistant message if non-empty
+            let remaining = content[pos..].trim();
+            if !remaining.is_empty() {
+                messages.push(SessionMessage {
+                    role: "assistant".to_string(),
+                    content: remaining.to_string(),
+                    timestamp: None,
+                    message_type: "text".to_string(),
+                    tool_use: None,
+                    tool_result: None,
+                });
+            }
+            break;
+        }
+    }
+
+    // Fallback: if no tags found, treat whole file as single message
+    if messages.is_empty() && !content.trim().is_empty() {
+        messages.push(SessionMessage {
+            role: "assistant".to_string(),
+            content: content,
+            timestamp: None,
+            message_type: "text".to_string(),
+            tool_use: None,
+            tool_result: None,
+        });
+    }
+
+    Ok(messages)
 }
