@@ -171,6 +171,9 @@ export function PlansTab({ providerId }: Props) {
 
   useEffect(() => {
     if (!providerId) return;
+    setSelectedPlan(null);
+    setFilter("");
+    setPage(0);
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);

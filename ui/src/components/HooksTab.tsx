@@ -194,6 +194,9 @@ export function HooksTab({ providerId }: Props) {
 
   useEffect(() => {
     if (!providerId) return;
+    setSelectedHook(null);
+    setScriptContent(null);
+    setFilter("");
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);

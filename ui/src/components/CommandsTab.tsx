@@ -125,6 +125,8 @@ export function CommandsTab({ providerId }: Props) {
 
   useEffect(() => {
     if (!providerId) return;
+    setSelectedCommand(null);
+    setFilter("");
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);

@@ -123,6 +123,8 @@ export function SkillsTab({ providerId }: Props) {
 
   useEffect(() => {
     if (!providerId) return;
+    setSelectedSkill(null);
+    setFilter("");
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);

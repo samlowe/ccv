@@ -215,6 +215,11 @@ export function SessionsTab({ providerId }: Props) {
 
   useEffect(() => {
     if (!providerId) return;
+    setSelectedSession(null);
+    setMessages([]);
+    setMessageError(null);
+    setFilter("");
+    setPage(0);
     setLoading(true);
     setError(null);
     listSessions(providerId)

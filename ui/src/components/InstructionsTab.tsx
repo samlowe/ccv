@@ -92,6 +92,8 @@ export function InstructionsTab({ providerId }: Props) {
 
   useEffect(() => {
     if (!providerId) return;
+    setSelected(null);
+    setFilter("");
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);

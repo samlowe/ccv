@@ -1,6 +1,6 @@
 [package]
 name = "ccv"
-version = "0.2.9"
+version = "0.2.10"
 description = "Code Assistant Viewer - View your local coding assistant assets and history"
 authors = ["Claude Code Viewer Contributors"]
 license = "MIT"
