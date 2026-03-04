@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { listSessions, loadSession } from "../hooks/useTauri";
-import type { SessionEntry, SessionMessage } from "../types";
+import type { ProviderId, SessionEntry, SessionMessage } from "../types";
 import { ChatView } from "./ChatView";
 import { SearchFilter } from "./SearchFilter";
 
@@ -198,10 +198,10 @@ function MainContent({ selectedSession, messages, loadingMessages }: MainContent
 }
 
 interface Props {
-  claudePath: string;
+  providerId: ProviderId;
 }
 
-export function SessionsTab({ claudePath }: Props) {
+export function SessionsTab({ providerId }: Props) {
   const [sessions, setSessions] = useState<SessionEntry[]>([]);
   const [selectedSession, setSelectedSession] = useState<SessionEntry | null>(null);
   const [messages, setMessages] = useState<SessionMessage[]>([]);
@@ -211,13 +211,13 @@ export function SessionsTab({ claudePath }: Props) {
   const [loadingMessages, setLoadingMessages] = useState(false);
 
   useEffect(() => {
-    if (!claudePath) return;
+    if (!providerId) return;
     setLoading(true);
-    listSessions(claudePath)
+    listSessions(providerId)
       .then(setSessions)
       .catch(() => setSessions([]))
       .finally(() => setLoading(false));
-  }, [claudePath]);
+  }, [providerId]);
 
   useEffect(() => {
     setPage(0);
@@ -239,7 +239,7 @@ export function SessionsTab({ claudePath }: Props) {
     setSelectedSession(session);
     setLoadingMessages(true);
     try {
-      const msgs = await loadSession(session.path);
+      const msgs = await loadSession(providerId, session.path);
       setMessages(msgs);
     } catch {
       setMessages([]);

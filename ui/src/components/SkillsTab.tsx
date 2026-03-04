@@ -3,12 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { listSkills } from "../hooks/useTauri";
-import type { SkillEntry } from "../types";
+import type { ProviderId, SkillEntry } from "../types";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
 
 interface Props {
-  claudePath: string;
+  providerId: ProviderId;
 }
 
 function skillMatchesFilter(skill: SkillEntry, query: string): boolean {
@@ -113,19 +113,19 @@ function SkillDetailPanel({ skill }: { skill: SkillEntry | null }) {
   );
 }
 
-export function SkillsTab({ claudePath }: Props) {
+export function SkillsTab({ providerId }: Props) {
   const [skills, setSkills] = useState<SkillEntry[]>([]);
   const [selectedSkill, setSelectedSkill] = useState<SkillEntry | null>(null);
   const [filter, setFilter] = useState("");
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!claudePath) return;
+    if (!providerId) return;
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
     });
-    listSkills(claudePath)
+    listSkills(providerId)
       .then((entries) => {
         if (cancelled) return;
         setSkills(entries);
@@ -141,7 +141,7 @@ export function SkillsTab({ claudePath }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [claudePath]);
+  }, [providerId]);
 
   const filteredSkills = useMemo(() => filterSkills(skills, filter), [skills, filter]);
 

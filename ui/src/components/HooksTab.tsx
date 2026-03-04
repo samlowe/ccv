@@ -5,11 +5,11 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { listHooks, readFileContent } from "../hooks/useTauri";
-import type { HookConfig } from "../types";
+import type { HookConfig, ProviderId } from "../types";
 import { SearchFilter } from "./SearchFilter";
 
 interface Props {
-  claudePath: string;
+  providerId: ProviderId;
 }
 
 function hookMatchesFilter(hook: HookConfig, query: string): boolean {
@@ -183,7 +183,7 @@ function isFilePath(path: string | undefined): boolean {
   return path.startsWith("/") || path.startsWith("~");
 }
 
-export function HooksTab({ claudePath }: Props) {
+export function HooksTab({ providerId }: Props) {
   const [hooks, setHooks] = useState<HookConfig[]>([]);
   const [selectedHook, setSelectedHook] = useState<HookConfig | null>(null);
   const [scriptContent, setScriptContent] = useState<string | null>(null);
@@ -191,12 +191,12 @@ export function HooksTab({ claudePath }: Props) {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!claudePath) return;
+    if (!providerId) return;
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
     });
-    listHooks(claudePath)
+    listHooks(providerId)
       .then((entries) => {
         if (cancelled) return;
         setHooks(entries);
@@ -212,7 +212,7 @@ export function HooksTab({ claudePath }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [claudePath]);
+  }, [providerId]);
 
   const filtered = useMemo(() => filterHooks(hooks, filter), [hooks, filter]);
 

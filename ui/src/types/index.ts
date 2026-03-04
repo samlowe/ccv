@@ -1,12 +1,21 @@
-export interface ClaudeFolder {
-  path: string;
+export type ProviderId = "claude" | "codex" | "cursor";
+
+export interface ProviderInfo {
+  id: ProviderId;
+  name: string;
+  home_path: string;
+  capabilities: ProviderCapabilities;
+}
+
+export interface ProviderCapabilities {
   has_sessions: boolean;
+  has_instructions: boolean;
+  has_config: boolean;
   has_skills: boolean;
   has_plans: boolean;
   has_hooks: boolean;
   has_commands: boolean;
-  has_settings: boolean;
-  settings_path: string | null;
+  has_rules: boolean;
 }
 
 export interface SessionEntry {
@@ -31,6 +40,15 @@ export interface SessionMessage {
 export interface ToolUseInfo {
   name: string;
   input_preview: string;
+}
+
+export interface InstructionEntry {
+  name: string;
+  path: string;
+  content: string;
+  scope: string;
+  description: string | null;
+  frontmatter: Record<string, string>;
 }
 
 export interface SkillEntry {
@@ -63,7 +81,22 @@ export interface CommandEntry {
   description: string | null;
 }
 
-export type TabType = "sessions" | "skills" | "plans" | "hooks" | "commands";
+export interface RuleEntry {
+  name: string;
+  path: string;
+  content: string;
+  description: string | null;
+}
+
+export type TabType =
+  | "sessions"
+  | "instructions"
+  | "skills"
+  | "plans"
+  | "hooks"
+  | "commands"
+  | "rules"
+  | "config";
 
 export type ThemeName =
   | "github-light"
@@ -77,6 +110,6 @@ export type ThemeName =
 export interface AppState {
   theme: ThemeName;
   zoom: number;
-  claudePath: string;
+  providerId: ProviderId;
   activeTab: TabType;
 }

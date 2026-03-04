@@ -3,12 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { listCommands } from "../hooks/useTauri";
-import type { CommandEntry } from "../types";
+import type { CommandEntry, ProviderId } from "../types";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
 
 interface Props {
-  claudePath: string;
+  providerId: ProviderId;
 }
 
 function commandMatchesFilter(cmd: CommandEntry, query: string): boolean {
@@ -115,19 +115,19 @@ function CommandDetailPanel({ command }: { command: CommandEntry | null }) {
   );
 }
 
-export function CommandsTab({ claudePath }: Props) {
+export function CommandsTab({ providerId }: Props) {
   const [commands, setCommands] = useState<CommandEntry[]>([]);
   const [selectedCommand, setSelectedCommand] = useState<CommandEntry | null>(null);
   const [filter, setFilter] = useState("");
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!claudePath) return;
+    if (!providerId) return;
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
     });
-    listCommands(claudePath)
+    listCommands(providerId)
       .then((entries) => {
         if (cancelled) return;
         setCommands(entries);
@@ -143,7 +143,7 @@ export function CommandsTab({ claudePath }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [claudePath]);
+  }, [providerId]);
 
   const filtered = useMemo(() => filterCommands(commands, filter), [commands, filter]);
 

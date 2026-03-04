@@ -1,78 +1,117 @@
-mod scanner;
+mod providers;
 
-use scanner::{
-    ClaudeFolder, CommandEntry, HookConfig, PlanEntry, SessionEntry, SessionMessage, SkillEntry,
+use providers::{
+    CommandEntry, HookConfig, InstructionEntry, PlanEntry, ProviderInfo, RuleEntry, SessionEntry,
+    SessionMessage, SkillEntry,
 };
-use std::path::PathBuf;
 use tauri::async_runtime;
 
+// --- Provider-aware commands ---
+
 #[tauri::command]
-fn get_home_claude_path() -> Result<String, String> {
-    let home = dirs::home_dir().ok_or("Cannot find home directory")?;
-    let claude_path = home.join(".claude");
-    Ok(claude_path.to_string_lossy().to_string())
+fn discover_providers() -> Result<Vec<ProviderInfo>, String> {
+    Ok(providers::discover_providers())
 }
 
 #[tauri::command]
-fn scan_claude_folder(path: String) -> Result<ClaudeFolder, String> {
-    let path = PathBuf::from(&path);
-    if !path.exists() {
-        return Err(format!("Path does not exist: {}", path.display()));
-    }
-    scanner::scan_claude_folder(&path).map_err(|e| e.to_string())
+fn scan_provider(provider_id: String) -> Result<ProviderInfo, String> {
+    let provider = providers::get_provider(&provider_id)?;
+    Ok(provider.info())
 }
 
 #[tauri::command]
-async fn list_sessions(path: String) -> Result<Vec<SessionEntry>, String> {
-    let path = PathBuf::from(&path);
-    async_runtime::spawn_blocking(move || scanner::list_sessions(&path).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
+async fn list_sessions(provider_id: String) -> Result<Vec<SessionEntry>, String> {
+    async_runtime::spawn_blocking(move || {
+        let provider = providers::get_provider(&provider_id)?;
+        provider.list_sessions().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-async fn load_session(path: String) -> Result<Vec<SessionMessage>, String> {
-    let path = PathBuf::from(&path);
-    async_runtime::spawn_blocking(move || scanner::load_session(&path).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
+async fn load_session(provider_id: String, path: String) -> Result<Vec<SessionMessage>, String> {
+    async_runtime::spawn_blocking(move || {
+        let provider = providers::get_provider(&provider_id)?;
+        provider.load_session(&path).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-async fn list_skills(path: String) -> Result<Vec<SkillEntry>, String> {
-    let path = PathBuf::from(&path);
-    async_runtime::spawn_blocking(move || scanner::list_skills(&path).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
+async fn list_instructions(provider_id: String) -> Result<Vec<InstructionEntry>, String> {
+    async_runtime::spawn_blocking(move || {
+        let provider = providers::get_provider(&provider_id)?;
+        provider.list_instructions().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn list_skills(provider_id: String) -> Result<Vec<SkillEntry>, String> {
+    async_runtime::spawn_blocking(move || {
+        let provider = providers::get_provider(&provider_id)?;
+        provider.list_skills().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn list_plans(provider_id: String) -> Result<Vec<PlanEntry>, String> {
+    async_runtime::spawn_blocking(move || {
+        let provider = providers::get_provider(&provider_id)?;
+        provider.list_plans().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn list_hooks(provider_id: String) -> Result<Vec<HookConfig>, String> {
+    async_runtime::spawn_blocking(move || {
+        let provider = providers::get_provider(&provider_id)?;
+        provider.list_hooks().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn list_commands(provider_id: String) -> Result<Vec<CommandEntry>, String> {
+    async_runtime::spawn_blocking(move || {
+        let provider = providers::get_provider(&provider_id)?;
+        provider.list_commands().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn list_rules(provider_id: String) -> Result<Vec<RuleEntry>, String> {
+    async_runtime::spawn_blocking(move || {
+        let provider = providers::get_provider(&provider_id)?;
+        provider.list_rules().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn read_config(provider_id: String) -> Result<String, String> {
+    async_runtime::spawn_blocking(move || {
+        let provider = providers::get_provider(&provider_id)?;
+        provider.read_config().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 fn read_file_content(path: String) -> Result<String, String> {
     std::fs::read_to_string(&path).map_err(|e| format!("Failed to read {}: {}", path, e))
-}
-
-#[tauri::command]
-async fn list_plans(path: String) -> Result<Vec<PlanEntry>, String> {
-    let path = PathBuf::from(&path);
-    async_runtime::spawn_blocking(move || scanner::list_plans(&path).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn list_hooks(path: String) -> Result<Vec<HookConfig>, String> {
-    let path = PathBuf::from(&path);
-    async_runtime::spawn_blocking(move || scanner::list_hooks(&path).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn list_commands(path: String) -> Result<Vec<CommandEntry>, String> {
-    let path = PathBuf::from(&path);
-    async_runtime::spawn_blocking(move || scanner::list_commands(&path).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -82,15 +121,18 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
-            get_home_claude_path,
-            scan_claude_folder,
+            discover_providers,
+            scan_provider,
             list_sessions,
             load_session,
+            list_instructions,
             list_skills,
             read_file_content,
             list_plans,
             list_hooks,
             list_commands,
+            list_rules,
+            read_config,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -5,14 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { listPlans } from "../hooks/useTauri";
-import type { PlanEntry } from "../types";
+import type { PlanEntry, ProviderId } from "../types";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
 
 const PAGE_SIZE = 50;
 
 interface Props {
-  claudePath: string;
+  providerId: ProviderId;
 }
 
 function planMatchesFilter(plan: PlanEntry, query: string): boolean {
@@ -160,7 +160,7 @@ function PlanDetailPanel({ plan }: PlanDetailPanelProps) {
   );
 }
 
-export function PlansTab({ claudePath }: Props) {
+export function PlansTab({ providerId }: Props) {
   const [plans, setPlans] = useState<PlanEntry[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<PlanEntry | null>(null);
   const [filter, setFilter] = useState("");
@@ -168,12 +168,12 @@ export function PlansTab({ claudePath }: Props) {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!claudePath) return;
+    if (!providerId) return;
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
     });
-    listPlans(claudePath)
+    listPlans(providerId)
       .then((entries) => {
         if (cancelled) return;
         setPlans(entries);
@@ -189,7 +189,7 @@ export function PlansTab({ claudePath }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [claudePath]);
+  }, [providerId]);
 
   const filteredPlans = useMemo(() => filterPlans(plans, filter), [plans, filter]);
 
