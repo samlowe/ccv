@@ -18,10 +18,6 @@ impl CursorProvider {
         self.path.join("workspaceStorage")
     }
 
-    fn global_storage_dir(&self) -> PathBuf {
-        self.path.join("globalStorage")
-    }
-
     fn cursor_home_dir(&self) -> Option<PathBuf> {
         dirs::home_dir().map(|h| h.join(".cursor"))
     }
