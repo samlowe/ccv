@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { readConfig } from "../hooks/useTauri";
 import type { ProviderId } from "../types";
+import { ErrorBanner } from "./ErrorBanner";
 
 interface Props {
   providerId: ProviderId;
@@ -31,13 +32,18 @@ function formatContent(content: string, language: string): string {
 export function ConfigTab({ providerId }: Props) {
   const [content, setContent] = useState<string>("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!providerId) return;
     setLoading(true);
+    setError(null);
     readConfig(providerId)
       .then(setContent)
-      .catch(() => setContent(""))
+      .catch((e) => {
+        setContent("");
+        setError(`Failed to load config: ${e}`);
+      })
       .finally(() => setLoading(false));
   }, [providerId]);
 
@@ -61,7 +67,7 @@ export function ConfigTab({ providerId }: Props) {
     );
   }
 
-  if (!content) {
+  if (!content && !error) {
     return (
       <div className="flex items-center justify-center h-full text-sm text-muted-foreground">
         No configuration found
@@ -70,13 +76,16 @@ export function ConfigTab({ providerId }: Props) {
   }
 
   return (
-    <div className="h-full overflow-y-auto p-4">
-      <pre
-        className="text-xs font-mono p-4 rounded overflow-x-auto"
-        style={{ backgroundColor: "var(--md-code-bg)", color: "var(--md-foreground)" }}
-      >
-        <code className="hljs" dangerouslySetInnerHTML={{ __html: highlighted ?? formatted }} />
-      </pre>
+    <div className="h-full overflow-y-auto">
+      {error && <ErrorBanner message={error} />}
+      <div className="p-4">
+        <pre
+          className="text-xs font-mono p-4 rounded overflow-x-auto"
+          style={{ backgroundColor: "var(--md-code-bg)", color: "var(--md-foreground)" }}
+        >
+          <code className="hljs" dangerouslySetInnerHTML={{ __html: highlighted ?? formatted }} />
+        </pre>
+      </div>
     </div>
   );
 }

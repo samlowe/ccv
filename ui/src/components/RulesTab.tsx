@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 import { listRules } from "../hooks/useTauri";
 import type { ProviderId, RuleEntry } from "../types";
+import { ErrorBanner } from "./ErrorBanner";
 import { SearchFilter } from "./SearchFilter";
 
 interface Props {
@@ -86,6 +87,7 @@ export function RulesTab({ providerId }: Props) {
   const [selected, setSelected] = useState<RuleEntry | null>(null);
   const [filter, setFilter] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!providerId) return;
@@ -93,14 +95,16 @@ export function RulesTab({ providerId }: Props) {
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
     });
+    setError(null);
     listRules(providerId)
       .then((entries) => {
         if (cancelled) return;
         setRules(entries);
       })
-      .catch(() => {
+      .catch((e) => {
         if (cancelled) return;
         setRules([]);
+        setError(`Failed to load rules: ${e}`);
       })
       .finally(() => {
         if (cancelled) return;
@@ -117,33 +121,36 @@ export function RulesTab({ providerId }: Props) {
   }, [rules, filter]);
 
   return (
-    <div className="flex h-full">
-      <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
-        <SearchFilter
-          value={filter}
-          onChange={setFilter}
-          placeholder="Filter rules..."
-          resultCount={filtered.length}
-        />
-        <div className="flex-1 overflow-y-auto p-2 space-y-2">
-          {loading ? (
-            <div className="p-4 text-sm text-center text-muted-foreground">Loading rules...</div>
-          ) : filtered.length === 0 ? (
-            <div className="p-4 text-sm text-center text-muted-foreground">No rules found</div>
-          ) : (
-            filtered.map((rule) => (
-              <RuleListItem
-                key={rule.path}
-                rule={rule}
-                isSelected={selected?.path === rule.path}
-                onSelect={() => setSelected(rule)}
-              />
-            ))
-          )}
+    <div className="flex flex-col h-full">
+      {error && <ErrorBanner message={error} />}
+      <div className="flex flex-1 overflow-hidden">
+        <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
+          <SearchFilter
+            value={filter}
+            onChange={setFilter}
+            placeholder="Filter rules..."
+            resultCount={filtered.length}
+          />
+          <div className="flex-1 overflow-y-auto p-2 space-y-2">
+            {loading ? (
+              <div className="p-4 text-sm text-center text-muted-foreground">Loading rules...</div>
+            ) : filtered.length === 0 ? (
+              <div className="p-4 text-sm text-center text-muted-foreground">No rules found</div>
+            ) : (
+              filtered.map((rule) => (
+                <RuleListItem
+                  key={rule.path}
+                  rule={rule}
+                  isSelected={selected?.path === rule.path}
+                  onSelect={() => setSelected(rule)}
+                />
+              ))
+            )}
+          </div>
         </div>
-      </div>
-      <div className="flex-1 overflow-hidden flex flex-col">
-        <RuleDetailPanel rule={selected} />
+        <div className="flex-1 overflow-hidden flex flex-col">
+          <RuleDetailPanel rule={selected} />
+        </div>
       </div>
     </div>
   );

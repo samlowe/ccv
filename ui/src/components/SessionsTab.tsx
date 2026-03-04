@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { listSessions, loadSession } from "../hooks/useTauri";
 import type { ProviderId, SessionEntry, SessionMessage } from "../types";
 import { ChatView } from "./ChatView";
+import { ErrorBanner } from "./ErrorBanner";
 import { SearchFilter } from "./SearchFilter";
 
 const PAGE_SIZE = 50;
@@ -209,13 +210,19 @@ export function SessionsTab({ providerId }: Props) {
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [messageError, setMessageError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!providerId) return;
     setLoading(true);
+    setError(null);
     listSessions(providerId)
       .then(setSessions)
-      .catch(() => setSessions([]))
+      .catch((e) => {
+        setSessions([]);
+        setError(`Failed to load sessions: ${e}`);
+      })
       .finally(() => setLoading(false));
   }, [providerId]);
 
@@ -238,11 +245,13 @@ export function SessionsTab({ providerId }: Props) {
   async function handleSelectSession(session: SessionEntry) {
     setSelectedSession(session);
     setLoadingMessages(true);
+    setMessageError(null);
     try {
       const msgs = await loadSession(providerId, session.path);
       setMessages(msgs);
-    } catch {
+    } catch (e) {
       setMessages([]);
+      setMessageError(`Failed to load session: ${e}`);
     } finally {
       setLoadingMessages(false);
     }
@@ -261,37 +270,41 @@ export function SessionsTab({ providerId }: Props) {
   }
 
   return (
-    <div className="flex h-full">
-      <div className="w-80 shrink-0 flex flex-col border-r overflow-hidden">
-        <SearchFilter
-          value={filter}
-          onChange={setFilter}
-          placeholder="Filter sessions..."
-          resultCount={filteredSessions.length}
-        />
-        <div className="flex-1 overflow-y-auto p-2 space-y-2">
-          <SessionListBody
-            loading={loading}
-            filteredSessions={filteredSessions}
-            paginatedSessions={paginatedSessions}
-            selectedSession={selectedSession}
-            onSelectSession={handleSelectSession}
-            onCopyId={handleCopyId}
+    <div className="flex flex-col h-full">
+      {error && <ErrorBanner message={error} />}
+      <div className="flex flex-1 overflow-hidden">
+        <div className="w-80 shrink-0 flex flex-col border-r overflow-hidden">
+          <SearchFilter
+            value={filter}
+            onChange={setFilter}
+            placeholder="Filter sessions..."
+            resultCount={filteredSessions.length}
+          />
+          <div className="flex-1 overflow-y-auto p-2 space-y-2">
+            <SessionListBody
+              loading={loading}
+              filteredSessions={filteredSessions}
+              paginatedSessions={paginatedSessions}
+              selectedSession={selectedSession}
+              onSelectSession={handleSelectSession}
+              onCopyId={handleCopyId}
+            />
+          </div>
+          <PaginationBar
+            currentPage={page}
+            totalPages={totalPages}
+            onPrevious={goToPreviousPage}
+            onNext={goToNextPage}
           />
         </div>
-        <PaginationBar
-          currentPage={page}
-          totalPages={totalPages}
-          onPrevious={goToPreviousPage}
-          onNext={goToNextPage}
-        />
-      </div>
-      <div className="flex-1 overflow-hidden flex flex-col">
-        <MainContent
-          selectedSession={selectedSession}
-          messages={messages}
-          loadingMessages={loadingMessages}
-        />
+        <div className="flex-1 overflow-hidden flex flex-col">
+          {messageError && <ErrorBanner message={messageError} />}
+          <MainContent
+            selectedSession={selectedSession}
+            messages={messages}
+            loadingMessages={loadingMessages}
+          />
+        </div>
       </div>
     </div>
   );

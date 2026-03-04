@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 import { listPlans } from "../hooks/useTauri";
 import type { PlanEntry, ProviderId } from "../types";
+import { ErrorBanner } from "./ErrorBanner";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
 
@@ -166,6 +167,7 @@ export function PlansTab({ providerId }: Props) {
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!providerId) return;
@@ -173,14 +175,16 @@ export function PlansTab({ providerId }: Props) {
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
     });
+    setError(null);
     listPlans(providerId)
       .then((entries) => {
         if (cancelled) return;
         setPlans(entries);
       })
-      .catch(() => {
+      .catch((e) => {
         if (cancelled) return;
         setPlans([]);
+        setError(`Failed to load plans: ${e}`);
       })
       .finally(() => {
         if (cancelled) return;
@@ -207,31 +211,34 @@ export function PlansTab({ providerId }: Props) {
   };
 
   return (
-    <div className="flex h-full">
-      <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
-        <SearchFilter
-          value={filter}
-          onChange={handleFilterChange}
-          placeholder="Filter plans..."
-          resultCount={filteredPlans.length}
-        />
-        <div className="flex-1 overflow-y-auto p-2 space-y-2">
-          <PlansListBody
-            loading={loading}
-            paginatedPlans={paginatedPlans}
-            selectedPlan={selectedPlan}
-            onSelectPlan={setSelectedPlan}
+    <div className="flex flex-col h-full">
+      {error && <ErrorBanner message={error} />}
+      <div className="flex flex-1 overflow-hidden">
+        <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
+          <SearchFilter
+            value={filter}
+            onChange={handleFilterChange}
+            placeholder="Filter plans..."
+            resultCount={filteredPlans.length}
+          />
+          <div className="flex-1 overflow-y-auto p-2 space-y-2">
+            <PlansListBody
+              loading={loading}
+              paginatedPlans={paginatedPlans}
+              selectedPlan={selectedPlan}
+              onSelectPlan={setSelectedPlan}
+            />
+          </div>
+          <PlansPagination
+            page={page}
+            totalPages={totalPages}
+            onPrev={goToPrevPage}
+            onNext={goToNextPage}
           />
         </div>
-        <PlansPagination
-          page={page}
-          totalPages={totalPages}
-          onPrev={goToPrevPage}
-          onNext={goToNextPage}
-        />
-      </div>
-      <div className="flex-1 overflow-hidden flex flex-col">
-        <PlanDetailPanel plan={selectedPlan} />
+        <div className="flex-1 overflow-hidden flex flex-col">
+          <PlanDetailPanel plan={selectedPlan} />
+        </div>
       </div>
     </div>
   );

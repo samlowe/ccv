@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 import { listHooks, readFileContent } from "../hooks/useTauri";
 import type { HookConfig, ProviderId } from "../types";
+import { ErrorBanner } from "./ErrorBanner";
 import { SearchFilter } from "./SearchFilter";
 
 interface Props {
@@ -189,6 +190,7 @@ export function HooksTab({ providerId }: Props) {
   const [scriptContent, setScriptContent] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!providerId) return;
@@ -196,14 +198,16 @@ export function HooksTab({ providerId }: Props) {
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
     });
+    setError(null);
     listHooks(providerId)
       .then((entries) => {
         if (cancelled) return;
         setHooks(entries);
       })
-      .catch(() => {
+      .catch((e) => {
         if (cancelled) return;
         setHooks([]);
+        setError(`Failed to load hooks: ${e}`);
       })
       .finally(() => {
         if (cancelled) return;
@@ -231,26 +235,29 @@ export function HooksTab({ providerId }: Props) {
   };
 
   return (
-    <div className="flex h-full">
-      <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
-        <SearchFilter
-          value={filter}
-          onChange={setFilter}
-          placeholder="Filter hooks..."
-          resultCount={filtered.length}
-        />
-        <div className="flex-1 overflow-y-auto p-2 space-y-2">
-          <HookListBody
-            loading={loading}
-            filtered={filtered}
-            selectedHook={selectedHook}
-            onSelectHook={handleSelectHook}
+    <div className="flex flex-col h-full">
+      {error && <ErrorBanner message={error} />}
+      <div className="flex flex-1 overflow-hidden">
+        <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
+          <SearchFilter
+            value={filter}
+            onChange={setFilter}
+            placeholder="Filter hooks..."
+            resultCount={filtered.length}
           />
+          <div className="flex-1 overflow-y-auto p-2 space-y-2">
+            <HookListBody
+              loading={loading}
+              filtered={filtered}
+              selectedHook={selectedHook}
+              onSelectHook={handleSelectHook}
+            />
+          </div>
         </div>
-      </div>
 
-      <div className="flex-1 overflow-hidden flex flex-col">
-        <HookDetailPanel hook={selectedHook} scriptContent={scriptContent} />
+        <div className="flex-1 overflow-hidden flex flex-col">
+          <HookDetailPanel hook={selectedHook} scriptContent={scriptContent} />
+        </div>
       </div>
     </div>
   );

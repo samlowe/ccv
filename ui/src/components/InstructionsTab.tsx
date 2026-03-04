@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 import { listInstructions } from "../hooks/useTauri";
 import type { InstructionEntry, ProviderId } from "../types";
+import { ErrorBanner } from "./ErrorBanner";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
 
@@ -87,6 +88,7 @@ export function InstructionsTab({ providerId }: Props) {
   const [selected, setSelected] = useState<InstructionEntry | null>(null);
   const [filter, setFilter] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!providerId) return;
@@ -94,14 +96,16 @@ export function InstructionsTab({ providerId }: Props) {
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
     });
+    setError(null);
     listInstructions(providerId)
       .then((entries) => {
         if (cancelled) return;
         setInstructions(entries);
       })
-      .catch(() => {
+      .catch((e) => {
         if (cancelled) return;
         setInstructions([]);
+        setError(`Failed to load instructions: ${e}`);
       })
       .finally(() => {
         if (cancelled) return;
@@ -118,37 +122,40 @@ export function InstructionsTab({ providerId }: Props) {
   }, [instructions, filter]);
 
   return (
-    <div className="flex h-full">
-      <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
-        <SearchFilter
-          value={filter}
-          onChange={setFilter}
-          placeholder="Filter instructions..."
-          resultCount={filtered.length}
-        />
-        <div className="flex-1 overflow-y-auto p-2 space-y-2">
-          {loading ? (
-            <div className="p-4 text-sm text-center text-muted-foreground">
-              Loading instructions...
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="p-4 text-sm text-center text-muted-foreground">
-              No instructions found
-            </div>
-          ) : (
-            filtered.map((entry) => (
-              <InstructionListItem
-                key={entry.path}
-                entry={entry}
-                isSelected={selected?.path === entry.path}
-                onSelect={() => setSelected(entry)}
-              />
-            ))
-          )}
+    <div className="flex flex-col h-full">
+      {error && <ErrorBanner message={error} />}
+      <div className="flex flex-1 overflow-hidden">
+        <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
+          <SearchFilter
+            value={filter}
+            onChange={setFilter}
+            placeholder="Filter instructions..."
+            resultCount={filtered.length}
+          />
+          <div className="flex-1 overflow-y-auto p-2 space-y-2">
+            {loading ? (
+              <div className="p-4 text-sm text-center text-muted-foreground">
+                Loading instructions...
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="p-4 text-sm text-center text-muted-foreground">
+                No instructions found
+              </div>
+            ) : (
+              filtered.map((entry) => (
+                <InstructionListItem
+                  key={entry.path}
+                  entry={entry}
+                  isSelected={selected?.path === entry.path}
+                  onSelect={() => setSelected(entry)}
+                />
+              ))
+            )}
+          </div>
         </div>
-      </div>
-      <div className="flex-1 overflow-hidden flex flex-col">
-        <InstructionDetailPanel entry={selected} />
+        <div className="flex-1 overflow-hidden flex flex-col">
+          <InstructionDetailPanel entry={selected} />
+        </div>
       </div>
     </div>
   );

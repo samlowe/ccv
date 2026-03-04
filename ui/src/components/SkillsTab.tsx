@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 import { listSkills } from "../hooks/useTauri";
 import type { ProviderId, SkillEntry } from "../types";
+import { ErrorBanner } from "./ErrorBanner";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
 
@@ -118,6 +119,7 @@ export function SkillsTab({ providerId }: Props) {
   const [selectedSkill, setSelectedSkill] = useState<SkillEntry | null>(null);
   const [filter, setFilter] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!providerId) return;
@@ -125,14 +127,16 @@ export function SkillsTab({ providerId }: Props) {
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
     });
+    setError(null);
     listSkills(providerId)
       .then((entries) => {
         if (cancelled) return;
         setSkills(entries);
       })
-      .catch(() => {
+      .catch((e) => {
         if (cancelled) return;
         setSkills([]);
+        setError(`Failed to load skills: ${e}`);
       })
       .finally(() => {
         if (cancelled) return;
@@ -146,26 +150,29 @@ export function SkillsTab({ providerId }: Props) {
   const filteredSkills = useMemo(() => filterSkills(skills, filter), [skills, filter]);
 
   return (
-    <div className="flex h-full">
-      <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
-        <SearchFilter
-          value={filter}
-          onChange={setFilter}
-          placeholder="Filter skills..."
-          resultCount={filteredSkills.length}
-        />
-        <div className="flex-1 overflow-y-auto p-2 space-y-2">
-          <SkillsListBody
-            loading={loading}
-            filteredSkills={filteredSkills}
-            selectedSkill={selectedSkill}
-            onSelectSkill={setSelectedSkill}
+    <div className="flex flex-col h-full">
+      {error && <ErrorBanner message={error} />}
+      <div className="flex flex-1 overflow-hidden">
+        <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
+          <SearchFilter
+            value={filter}
+            onChange={setFilter}
+            placeholder="Filter skills..."
+            resultCount={filteredSkills.length}
           />
+          <div className="flex-1 overflow-y-auto p-2 space-y-2">
+            <SkillsListBody
+              loading={loading}
+              filteredSkills={filteredSkills}
+              selectedSkill={selectedSkill}
+              onSelectSkill={setSelectedSkill}
+            />
+          </div>
         </div>
-      </div>
 
-      <div className="flex-1 overflow-hidden flex flex-col">
-        <SkillDetailPanel skill={selectedSkill} />
+        <div className="flex-1 overflow-hidden flex flex-col">
+          <SkillDetailPanel skill={selectedSkill} />
+        </div>
       </div>
     </div>
   );
