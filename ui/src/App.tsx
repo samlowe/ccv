@@ -1,3 +1,4 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { Info, Loader2, Moon, Sun, X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useState } from "react";
 
@@ -33,6 +34,13 @@ export default function App() {
   const [activeProvider, setActiveProvider] = useState<ProviderInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [appVersion, setAppVersion] = useState<string>("");
+
+  useEffect(() => {
+    getVersion()
+      .then(setAppVersion)
+      .catch(() => {});
+  }, []);
 
   // Discover providers on startup
   useEffect(() => {
@@ -307,7 +315,7 @@ export default function App() {
             </Button>
             <img src="/app-icon.png" alt="CCV" className="size-48 mx-auto mb-3" />
             <h2 className="text-lg font-semibold">Code Assistant Viewer</h2>
-            <p className="text-sm text-muted-foreground mt-1">v0.3.0</p>
+            <p className="text-sm text-muted-foreground mt-1">v{appVersion || "..."}</p>
             <p className="text-xs text-muted-foreground mt-2">
               Claude Code &middot; Codex CLI &middot; Cursor
             </p>
