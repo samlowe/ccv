@@ -118,7 +118,7 @@ export default function App() {
         {/* Top Bar */}
         <div className="flex items-center gap-3 px-3 py-2 border-b shrink-0 bg-card border-border">
           <TabsList variant="line">
-            {caps?.has_sessions !== false && (
+            {caps?.has_sessions && (
               <TabsTrigger value="sessions">
                 Sessions
                 {isTabPending("sessions") && (
