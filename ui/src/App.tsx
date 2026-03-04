@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { CommandsTab } from "./components/CommandsTab";
 import { ConfigTab } from "./components/ConfigTab";
+import { ErrorBanner } from "./components/ErrorBanner";
 import { HooksTab } from "./components/HooksTab";
 import { InstructionsTab } from "./components/InstructionsTab";
 import { PlansTab } from "./components/PlansTab";
@@ -41,13 +42,13 @@ export default function App() {
         setProviders(discovered);
 
         // Auto-select: use persisted provider if still available, otherwise first discovered
-        const targetId =
-          selectedProviderId && discovered.some((p) => p.id === selectedProviderId)
-            ? selectedProviderId
-            : discovered[0]?.id;
+        const match = selectedProviderId
+          ? discovered.find((p) => p.id === selectedProviderId)
+          : null;
+        const target = match ?? discovered[0];
 
-        if (targetId) {
-          selectProvider(targetId as ProviderId, discovered);
+        if (target) {
+          selectProvider(target.id as ProviderId, discovered);
         }
       } catch (e) {
         setError(String(e));
@@ -71,6 +72,7 @@ export default function App() {
       } catch (e) {
         setError(String(e));
         setActiveProvider(null);
+        setSelectedProviderId("");
       }
     },
     [activeTab, setSelectedProviderId, setActiveTab]
@@ -93,7 +95,9 @@ export default function App() {
     };
   }, [zoom]);
 
-  const effectiveProviderId = activeProvider?.id || (selectedProviderId as ProviderId);
+  // Derive provider ID solely from activeProvider to prevent desync.
+  // selectedProviderId is only used for persistence across restarts.
+  const effectiveProviderId = activeProvider?.id ?? null;
   const deferredTab = useDeferredValue(activeTab);
   const handleTabChange = (tab: string) => {
     setActiveTab(tab as TabType);
@@ -212,7 +216,7 @@ export default function App() {
         </div>
 
         {/* Error display */}
-        {error && <div className="px-4 py-2 text-sm shrink-0">{error}</div>}
+        {error && <ErrorBanner message={error} />}
 
         {/* Main content */}
         {effectiveProviderId && (
