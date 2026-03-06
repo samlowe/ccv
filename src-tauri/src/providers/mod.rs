@@ -1,6 +1,7 @@
 pub mod claude;
 pub mod codex;
 pub mod cursor;
+pub mod gemini;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -164,6 +165,16 @@ pub fn discover_providers() -> Vec<ProviderInfo> {
                 providers.push(provider.info());
             }
         }
+
+        // Gemini CLI: ~/.gemini (or $GEMINI_CLI_HOME/.gemini)
+        let gemini_base = std::env::var("GEMINI_CLI_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| home.clone());
+        let gemini_path = gemini_base.join(".gemini");
+        if gemini_path.exists() {
+            let provider = gemini::GeminiProvider::new(gemini_path);
+            providers.push(provider.info());
+        }
     }
 
     providers
@@ -198,6 +209,17 @@ pub fn get_provider(id: &str) -> Result<Box<dyn Provider>, String> {
                 Ok(Box::new(cursor::CursorProvider::new(path)))
             } else {
                 Err("Cursor data directory not found".to_string())
+            }
+        }
+        "gemini" => {
+            let gemini_base = std::env::var("GEMINI_CLI_HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| home.clone());
+            let path = gemini_base.join(".gemini");
+            if path.exists() {
+                Ok(Box::new(gemini::GeminiProvider::new(path)))
+            } else {
+                Err("Gemini CLI directory not found".to_string())
             }
         }
         _ => Err(format!("Unknown provider: {}", id)),
