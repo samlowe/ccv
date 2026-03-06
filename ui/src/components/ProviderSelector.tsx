@@ -15,6 +15,8 @@ function providerLabel(id: ProviderId): string {
       return "Codex CLI";
     case "cursor":
       return "Cursor";
+    case "opencode":
+      return "OpenCode";
     default:
       return id;
   }
