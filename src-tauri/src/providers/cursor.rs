@@ -37,6 +37,16 @@ impl Provider for CursorProvider {
             .as_ref()
             .is_some_and(|h| h.join("projects").exists());
 
+        // Check for commands in ~/.cursor/commands/
+        let has_commands = cursor_home
+            .as_ref()
+            .is_some_and(|h| h.join("commands").exists());
+
+        // Check for plans in ~/.cursor/plans/
+        let has_plans = cursor_home
+            .as_ref()
+            .is_some_and(|h| h.join("plans").exists());
+
         ProviderInfo {
             id: "cursor".to_string(),
             name: "Cursor".to_string(),
@@ -46,9 +56,9 @@ impl Provider for CursorProvider {
                 has_instructions,
                 has_config: settings_file.exists(),
                 has_skills: false,
-                has_plans: false,
+                has_plans,
                 has_hooks: false,
-                has_commands: false,
+                has_commands,
                 has_rules: false,
             },
         }
@@ -248,6 +258,109 @@ impl Provider for CursorProvider {
         } else {
             Ok("{}".to_string())
         }
+    }
+
+    fn list_commands(&self) -> Result<Vec<CommandEntry>, Box<dyn std::error::Error>> {
+        let mut commands = Vec::new();
+
+        // Cursor stores custom AI slash commands in ~/.cursor/commands/ as .md files
+        if let Some(cursor_home) = self.cursor_home_dir() {
+            let commands_dir = cursor_home.join("commands");
+            if commands_dir.exists() {
+                for entry in WalkDir::new(&commands_dir)
+                    .min_depth(1)
+                    .into_iter()
+                    .filter_map(|e| e.ok())
+                {
+                    let path = entry.path();
+                    if !path.is_file() {
+                        continue;
+                    }
+
+                    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+                    if ext != "md" && ext != "mdc" {
+                        continue;
+                    }
+
+                    let content = fs::read_to_string(path).unwrap_or_default();
+                    let name = path
+                        .file_stem()
+                        .and_then(|f| f.to_str())
+                        .unwrap_or("unknown")
+                        .to_string();
+
+                    let description = content.lines().next().map(|l| {
+                        let l = l.trim();
+                        if l.starts_with('#') {
+                            l.trim_start_matches('#').trim().to_string()
+                        } else {
+                            l.to_string()
+                        }
+                    });
+
+                    commands.push(CommandEntry {
+                        name,
+                        path: path.to_string_lossy().to_string(),
+                        content,
+                        description,
+                    });
+                }
+            }
+        }
+
+        commands.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(commands)
+    }
+
+    fn list_plans(&self) -> Result<Vec<PlanEntry>, Box<dyn std::error::Error>> {
+        let mut plans = Vec::new();
+
+        // Cursor stores plans in ~/.cursor/plans/ as .plan.md files
+        if let Some(cursor_home) = self.cursor_home_dir() {
+            let plans_dir = cursor_home.join("plans");
+            if plans_dir.exists() {
+                for entry in WalkDir::new(&plans_dir)
+                    .min_depth(1)
+                    .into_iter()
+                    .filter_map(|e| e.ok())
+                {
+                    let path = entry.path();
+                    if !path.is_file() {
+                        continue;
+                    }
+
+                    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+                    if ext != "md" {
+                        continue;
+                    }
+
+                    let content = fs::read_to_string(path).unwrap_or_default();
+                    let name = path
+                        .file_stem()
+                        .and_then(|f| f.to_str())
+                        .unwrap_or("unknown")
+                        .to_string();
+
+                    let modified = fs::metadata(path)
+                        .ok()
+                        .and_then(|m| m.modified().ok())
+                        .map(|t| {
+                            let datetime: chrono::DateTime<chrono::Utc> = t.into();
+                            datetime.to_rfc3339()
+                        });
+
+                    plans.push(PlanEntry {
+                        name,
+                        path: path.to_string_lossy().to_string(),
+                        content,
+                        modified,
+                    });
+                }
+            }
+        }
+
+        plans.sort_by(|a, b| b.modified.cmp(&a.modified));
+        Ok(plans)
     }
 }
 

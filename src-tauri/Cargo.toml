@@ -1,6 +1,6 @@
 [package]
 name = "ccv"
-version = "0.2.15"
+version = "0.2.16"
 description = "Code Assistant Viewer - View your local coding assistant assets and history"
 authors = ["Claude Code Viewer Contributors"]
 license = "MIT"
@@ -30,6 +30,7 @@ walkdir = "2"
 chrono = { version = "0.4", features = ["serde"] }
 glob = "0.3"
 rusqlite = { version = "0.31", features = ["bundled"] }
+toml = "0.8"
 
 [features]
 default = ["custom-protocol"]

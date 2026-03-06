@@ -23,6 +23,14 @@ impl Provider for CodexProvider {
         let agents_override = self.path.join("AGENTS.override.md");
         let rules_dir = self.path.join("rules");
 
+        // Check config.toml for MCP servers (shown as "skills")
+        let has_mcp_servers = if config_file.exists() {
+            let content = fs::read_to_string(&config_file).unwrap_or_default();
+            content.contains("[mcp_servers")
+        } else {
+            false
+        };
+
         ProviderInfo {
             id: "codex".to_string(),
             name: "Codex CLI".to_string(),
@@ -31,7 +39,7 @@ impl Provider for CodexProvider {
                 has_sessions: sessions_dir.exists(),
                 has_instructions: agents_md.exists() || agents_override.exists(),
                 has_config: config_file.exists(),
-                has_skills: false,
+                has_skills: has_mcp_servers,
                 has_plans: false,
                 has_hooks: false,
                 has_commands: false,
@@ -201,6 +209,73 @@ impl Provider for CodexProvider {
 
         rules.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(rules)
+    }
+
+    fn list_skills(&self) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
+        let config_path = self.path.join("config.toml");
+        let mut skills = Vec::new();
+
+        if !config_path.exists() {
+            return Ok(skills);
+        }
+
+        let content = fs::read_to_string(&config_path)?;
+        let toml_value: toml::Value = toml::from_str(&content)?;
+
+        if let Some(mcp_servers) = toml_value.get("mcp_servers").and_then(|v| v.as_table()) {
+            for (name, server_config) in mcp_servers {
+                let command = server_config
+                    .get("command")
+                    .and_then(|c| c.as_str())
+                    .unwrap_or("")
+                    .to_string();
+
+                let args = server_config
+                    .get("args")
+                    .and_then(|a| a.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_str())
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    })
+                    .unwrap_or_default();
+
+                let enabled = server_config
+                    .get("enabled")
+                    .and_then(|e| e.as_bool())
+                    .unwrap_or(true);
+
+                let description = if !command.is_empty() {
+                    let status = if enabled { "" } else { " [disabled]" };
+                    Some(format!("MCP Server: {} {}{}", command, args, status).trim().to_string())
+                } else {
+                    Some("MCP Server".to_string())
+                };
+
+                let skill_content = toml::to_string_pretty(server_config).unwrap_or_default();
+
+                let mut frontmatter = HashMap::new();
+                frontmatter.insert("type".to_string(), "mcp_server".to_string());
+                if !command.is_empty() {
+                    frontmatter.insert("command".to_string(), command);
+                }
+                if !enabled {
+                    frontmatter.insert("enabled".to_string(), "false".to_string());
+                }
+
+                skills.push(SkillEntry {
+                    name: name.clone(),
+                    path: config_path.to_string_lossy().to_string(),
+                    description,
+                    content: skill_content,
+                    frontmatter,
+                });
+            }
+        }
+
+        skills.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(skills)
     }
 }
 
