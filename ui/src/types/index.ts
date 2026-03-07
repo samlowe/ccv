@@ -16,6 +16,7 @@ export interface ProviderCapabilities {
   has_hooks: boolean;
   has_commands: boolean;
   has_rules: boolean;
+  has_session_search: boolean;
 }
 
 export interface SessionEntry {
@@ -86,6 +87,12 @@ export interface RuleEntry {
   path: string;
   content: string;
   description: string | null;
+}
+
+export interface ContentSearchResult {
+  session_id: string;
+  match_count: number;
+  snippet: string | null;
 }
 
 export type TabType =

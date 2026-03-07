@@ -231,7 +231,10 @@ export default function App() {
           <>
             <TabsContent value="sessions" className="flex-1 overflow-hidden mt-0">
               {deferredTab === "sessions" ? (
-                <SessionsTab providerId={effectiveProviderId} />
+                <SessionsTab
+                  providerId={effectiveProviderId}
+                  hasSessionSearch={activeProvider?.capabilities.has_session_search ?? false}
+                />
               ) : (
                 renderTabLoading("Loading sessions...")
               )}

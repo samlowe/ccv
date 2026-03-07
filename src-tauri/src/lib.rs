@@ -1,8 +1,8 @@
 mod providers;
 
 use providers::{
-    CommandEntry, HookConfig, InstructionEntry, PlanEntry, ProviderInfo, RuleEntry, SessionEntry,
-    SessionMessage, SkillEntry,
+    CommandEntry, ContentSearchResult, HookConfig, InstructionEntry, PlanEntry, ProviderInfo,
+    RuleEntry, SessionEntry, SessionMessage, SkillEntry,
 };
 use tauri::async_runtime;
 
@@ -114,6 +114,19 @@ fn read_file_content(path: String) -> Result<String, String> {
     std::fs::read_to_string(&path).map_err(|e| format!("Failed to read {}: {}", path, e))
 }
 
+#[tauri::command]
+async fn search_sessions(
+    provider_id: String,
+    query: String,
+) -> Result<Vec<ContentSearchResult>, String> {
+    async_runtime::spawn_blocking(move || {
+        let provider = providers::get_provider(&provider_id)?;
+        provider.search_sessions(&query).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -133,6 +146,7 @@ pub fn run() {
             list_commands,
             list_rules,
             read_config,
+            search_sessions,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

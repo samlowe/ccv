@@ -27,6 +27,7 @@ pub struct ProviderCapabilities {
     pub has_hooks: bool,
     pub has_commands: bool,
     pub has_rules: bool,
+    pub has_session_search: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -108,6 +109,13 @@ pub struct RuleEntry {
     pub description: Option<String>,
 }
 
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ContentSearchResult {
+    pub session_id: String,
+    pub match_count: usize,
+    pub snippet: Option<String>,
+}
+
 // --- Provider trait ---
 
 pub trait Provider: Send + Sync {
@@ -131,6 +139,12 @@ pub trait Provider: Send + Sync {
         Ok(vec![])
     }
     fn list_rules(&self) -> Result<Vec<RuleEntry>, Box<dyn std::error::Error>> {
+        Ok(vec![])
+    }
+    fn search_sessions(
+        &self,
+        _query: &str,
+    ) -> Result<Vec<ContentSearchResult>, Box<dyn std::error::Error>> {
         Ok(vec![])
     }
 }
