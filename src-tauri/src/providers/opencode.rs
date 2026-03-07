@@ -1,5 +1,4 @@
 use super::*;
-use rusqlite::Connection;
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -17,19 +16,6 @@ impl OpenCodeProvider {
             data_path,
             config_path,
         }
-    }
-
-    fn db_path(&self) -> PathBuf {
-        self.data_path.join("opencode.db")
-    }
-
-    fn open_db(&self) -> Result<Connection, Box<dyn std::error::Error>> {
-        let db_path = self.db_path();
-        let conn = Connection::open_with_flags(
-            &db_path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )?;
-        Ok(conn)
     }
 
     /// Find the global config file: ~/.config/opencode/opencode.json or ~/.opencode.json
@@ -117,11 +103,72 @@ impl OpenCodeProvider {
 
         cmd_files
     }
+
+    /// Find all project directories under data_path/project/
+    fn project_dirs(&self) -> Vec<PathBuf> {
+        let project_root = self.data_path.join("project");
+        if !project_root.exists() {
+            return vec![];
+        }
+        let mut dirs = Vec::new();
+        if let Ok(entries) = fs::read_dir(&project_root) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                if path.is_dir() {
+                    dirs.push(path);
+                }
+            }
+        }
+        dirs
+    }
+
+    /// Check if any project directories have session storage
+    fn has_any_sessions(&self) -> bool {
+        for project_dir in self.project_dirs() {
+            let info_dir = project_dir.join("storage/session/info");
+            if info_dir.exists() && info_dir.is_dir() {
+                if let Ok(mut entries) = fs::read_dir(&info_dir) {
+                    if entries.next().is_some() {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+}
+
+/// Convert a project directory name (e.g. "home-samlowe-personal-git-myproject") to a
+/// human-readable project path by replacing leading path separators with "/".
+fn project_name_from_dir(dir_name: &str) -> String {
+    // OpenCode uses the absolute path with "/" replaced by "-" as directory name.
+    // Reconstruct a readable path: "home-user-project" -> "/home/user/project"
+    // We detect the pattern by checking if it starts with "home-" or similar.
+    if dir_name.starts_with("home-") {
+        format!("/{}", dir_name.replace('-', "/"))
+    } else {
+        dir_name.replace('-', "/")
+    }
+}
+
+/// Convert milliseconds-since-epoch to RFC3339 string.
+fn millis_to_rfc3339(millis: i64) -> Option<String> {
+    let secs = millis / 1000;
+    let nanos = ((millis % 1000) * 1_000_000) as u32;
+    chrono::DateTime::from_timestamp(secs, nanos).map(|dt| dt.to_rfc3339())
+}
+
+fn truncate_message(s: &str, max: usize) -> String {
+    if s.len() > max {
+        format!("{}...", safe_truncate(s, max))
+    } else {
+        s.to_string()
+    }
 }
 
 impl Provider for OpenCodeProvider {
     fn info(&self) -> ProviderInfo {
-        let db_exists = self.db_path().exists();
+        let has_sessions = self.has_any_sessions();
         let config_file = self.find_config_file();
         let agents_files = self.find_agents_md_files();
         let skill_files = self.find_skill_files();
@@ -144,7 +191,7 @@ impl Provider for OpenCodeProvider {
             name: "OpenCode".to_string(),
             home_path: self.data_path.to_string_lossy().to_string(),
             capabilities: ProviderCapabilities {
-                has_sessions: db_exists,
+                has_sessions,
                 has_instructions: !agents_files.is_empty(),
                 has_config: config_file.is_some(),
                 has_skills: !skill_files.is_empty() || has_mcp,
@@ -160,84 +207,137 @@ impl Provider for OpenCodeProvider {
     fn list_sessions(&self) -> Result<Vec<SessionEntry>, Box<dyn std::error::Error>> {
         let mut sessions = Vec::new();
 
-        if !self.db_path().exists() {
-            return Ok(sessions);
-        }
+        for project_dir in self.project_dirs() {
+            let info_dir = project_dir.join("storage/session/info");
+            if !info_dir.exists() {
+                continue;
+            }
 
-        let conn = self.open_db()?;
+            let project_name = project_dir
+                .file_name()
+                .and_then(|f| f.to_str())
+                .map(project_name_from_dir)
+                .unwrap_or_else(|| "opencode".to_string());
 
-        // Query sessions from the session table
-        // The schema may vary between versions, so be flexible
-        let mut stmt = conn.prepare(
-            "SELECT id, title, time_updated, parent_id \
-             FROM session \
-             WHERE parent_id IS NULL \
-             ORDER BY time_updated DESC \
-             LIMIT 500",
-        )?;
-
-        let rows = stmt.query_map([], |row| {
-            let id: String = row.get(0)?;
-            let title: String = row.get::<_, String>(1).unwrap_or_default();
-            let time_updated: f64 = row.get::<_, f64>(2).unwrap_or(0.0);
-            Ok((id, title, time_updated))
-        })?;
-
-        for row in rows {
-            let (id, title, time_updated) = match row {
-                Ok(r) => r,
+            let entries = match fs::read_dir(&info_dir) {
+                Ok(e) => e,
                 Err(_) => continue,
             };
 
-            // Convert timestamp (seconds since epoch) to RFC3339
-            let timestamp = if time_updated > 0.0 {
-                let secs = time_updated as i64;
-                let nanos = ((time_updated - secs as f64) * 1_000_000_000.0) as u32;
-                chrono::DateTime::from_timestamp(secs, nanos)
-                    .map(|dt| dt.to_rfc3339())
-            } else {
-                None
-            };
+            for entry in entries.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                    continue;
+                }
 
-            // Count messages for this session
-            let message_count: usize = conn
-                .query_row(
-                    "SELECT COUNT(*) FROM message WHERE session_id = ?1",
-                    [&id],
-                    |row| row.get::<_, usize>(0),
-                )
-                .unwrap_or(0);
+                let content = match fs::read_to_string(&path) {
+                    Ok(c) => c,
+                    Err(_) => continue,
+                };
 
-            // Get first user message
-            let first_message = get_first_user_message(&conn, &id);
+                let info: serde_json::Value = match serde_json::from_str(&content) {
+                    Ok(v) => v,
+                    Err(_) => continue,
+                };
 
-            let display_title = if title.is_empty() || title.starts_with("New session") {
-                first_message.clone()
-            } else {
-                Some(title)
-            };
+                let session_id = info
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if session_id.is_empty() {
+                    continue;
+                }
 
-            sessions.push(SessionEntry {
-                id: id.clone(),
-                path: id, // Use session ID as path for SQLite-based sessions
-                project: "opencode".to_string(),
-                timestamp,
-                first_message: display_title,
-                message_count,
-                size_bytes: 0,
-            });
+                let title = info
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+
+                let time_created = info
+                    .get("time")
+                    .and_then(|t| t.get("updated").or_else(|| t.get("created")))
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0);
+
+                let timestamp = if time_created > 0 {
+                    millis_to_rfc3339(time_created)
+                } else {
+                    None
+                };
+
+                // Count messages by listing the message directory
+                let msg_dir = project_dir
+                    .join("storage/session/message")
+                    .join(&session_id);
+                let message_count = if msg_dir.exists() {
+                    fs::read_dir(&msg_dir)
+                        .map(|entries| {
+                            entries
+                                .filter_map(|e| e.ok())
+                                .filter(|e| {
+                                    e.path()
+                                        .extension()
+                                        .and_then(|ext| ext.to_str())
+                                        == Some("json")
+                                })
+                                .count()
+                        })
+                        .unwrap_or(0)
+                } else {
+                    0
+                };
+
+                // Get first user message preview from parts
+                let first_message = get_first_user_message(&project_dir, &session_id);
+
+                let display_title = if title.is_empty() || title.starts_with("New session") {
+                    first_message
+                } else {
+                    Some(title)
+                };
+
+                // Estimate size: sum of all part files for this session
+                let part_dir = project_dir.join("storage/session/part").join(&session_id);
+                let size_bytes = dir_size_recursive(&part_dir);
+
+                // Use the project_dir + session_id as path so we can find the session later
+                let session_path = project_dir
+                    .join(&session_id)
+                    .to_string_lossy()
+                    .to_string();
+
+                sessions.push(SessionEntry {
+                    id: session_id,
+                    path: session_path,
+                    project: project_name.clone(),
+                    timestamp,
+                    first_message: display_title,
+                    message_count,
+                    size_bytes,
+                });
+            }
         }
+
+        // Sort by timestamp descending
+        sessions.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
 
         Ok(sessions)
     }
 
     fn load_session(&self, path: &str) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
-        if !self.db_path().exists() {
-            return Ok(vec![]);
-        }
+        // path is "<project_dir>/<session_id>"
+        let path_buf = PathBuf::from(path);
+        let session_id = path_buf
+            .file_name()
+            .and_then(|f| f.to_str())
+            .ok_or("Invalid session path")?;
+        let project_dir = path_buf
+            .parent()
+            .ok_or("Invalid session path")?;
 
-        let conn = self.open_db()?;
-        load_opencode_session(&conn, path)
+        load_opencode_session(project_dir, session_id)
     }
 
     fn list_instructions(&self) -> Result<Vec<InstructionEntry>, Box<dyn std::error::Error>> {
@@ -279,24 +379,18 @@ impl Provider for OpenCodeProvider {
         // Skill files: .opencode/skills/*/SKILL.md
         for skill_path in self.find_skill_files() {
             let content = fs::read_to_string(&skill_path).unwrap_or_default();
-            let name = skill_path
-                .parent()
-                .and_then(|p| p.file_name())
-                .and_then(|f| f.to_str())
-                .unwrap_or("unknown")
-                .to_string();
+            let (frontmatter, _body) = parse_frontmatter(&content);
 
-            let description = content.lines().find(|l| !l.trim().is_empty()).map(|l| {
-                let l = l.trim();
-                if l.starts_with('#') {
-                    l.trim_start_matches('#').trim().to_string()
-                } else {
-                    l.to_string()
-                }
+            let name = frontmatter.get("name").cloned().unwrap_or_else(|| {
+                skill_path
+                    .parent()
+                    .and_then(|p| p.file_name())
+                    .and_then(|f| f.to_str())
+                    .unwrap_or("unknown")
+                    .to_string()
             });
 
-            let mut frontmatter = HashMap::new();
-            frontmatter.insert("type".to_string(), "skill".to_string());
+            let description = frontmatter.get("description").cloned();
 
             skills.push(SkillEntry {
                 name,
@@ -401,279 +495,312 @@ impl Provider for OpenCodeProvider {
     }
 }
 
-// --- OpenCode-specific helpers ---
+// --- OpenCode file-based helpers ---
 
-fn safe_truncate(s: &str, max_bytes: usize) -> &str {
-    if s.len() <= max_bytes {
-        return s;
+/// Recursively compute the total size of files in a directory.
+fn dir_size_recursive(path: &PathBuf) -> u64 {
+    if !path.exists() {
+        return 0;
     }
-    let mut end = max_bytes;
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
+    let mut total = 0u64;
+    if let Ok(entries) = fs::read_dir(path) {
+        for entry in entries.filter_map(|e| e.ok()) {
+            let p = entry.path();
+            if p.is_dir() {
+                total += dir_size_recursive(&p);
+            } else if let Ok(meta) = p.metadata() {
+                total += meta.len();
+            }
+        }
     }
-    &s[..end]
+    total
 }
 
-fn truncate_message(s: &str, max: usize) -> String {
-    if s.len() > max {
-        format!("{}...", safe_truncate(s, max))
-    } else {
-        s.to_string()
+/// Get the first user message text for a session by reading parts.
+fn get_first_user_message(project_dir: &std::path::Path, session_id: &str) -> Option<String> {
+    let msg_dir = project_dir
+        .join("storage/session/message")
+        .join(session_id);
+    if !msg_dir.exists() {
+        return None;
     }
-}
 
-fn get_first_user_message(conn: &Connection, session_id: &str) -> Option<String> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT data FROM message WHERE session_id = ?1 \
-             ORDER BY time_created ASC LIMIT 20",
-        )
-        .ok()?;
+    // Read all message files, find user messages sorted by creation time
+    let mut user_msgs: Vec<(i64, String)> = Vec::new(); // (time_created, msg_id)
 
-    let rows = stmt
-        .query_map([session_id], |row| row.get::<_, String>(0))
-        .ok()?;
+    if let Ok(entries) = fs::read_dir(&msg_dir) {
+        for entry in entries.filter_map(|e| e.ok()) {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let content = match fs::read_to_string(&path) {
+                Ok(c) => c,
+                Err(_) => continue,
+            };
+            let msg: serde_json::Value = match serde_json::from_str(&content) {
+                Ok(v) => v,
+                Err(_) => continue,
+            };
+            let role = msg.get("role").and_then(|r| r.as_str()).unwrap_or("");
+            if role != "user" {
+                continue;
+            }
+            let msg_id = msg
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let time_created = msg
+                .get("time")
+                .and_then(|t| t.get("created"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            if !msg_id.is_empty() {
+                user_msgs.push((time_created, msg_id));
+            }
+        }
+    }
 
-    for row in rows {
-        let data_str = match row {
-            Ok(s) => s,
-            Err(_) => continue,
-        };
+    user_msgs.sort_by_key(|(t, _)| *t);
 
-        let data: serde_json::Value = match serde_json::from_str(&data_str) {
-            Ok(v) => v,
-            Err(_) => continue,
-        };
-
-        let role = data.get("role").and_then(|r| r.as_str()).unwrap_or("");
-        if role != "user" {
+    // Get text from the first user message's parts
+    for (_, msg_id) in user_msgs.iter().take(5) {
+        let part_dir = project_dir
+            .join("storage/session/part")
+            .join(session_id)
+            .join(msg_id);
+        if !part_dir.exists() {
             continue;
         }
 
-        // Try to extract text from parts
-        if let Some(text) = extract_message_text(&data) {
-            if !text.is_empty() {
-                return Some(truncate_message(&text, 200));
-            }
-        }
-    }
-
-    None
-}
-
-fn extract_message_text(data: &serde_json::Value) -> Option<String> {
-    // Try parts array first (OpenCode MessageV2 format)
-    if let Some(parts) = data.get("parts").and_then(|p| p.as_array()) {
-        let texts: Vec<String> = parts
-            .iter()
-            .filter_map(|part| {
+        if let Ok(entries) = fs::read_dir(&part_dir) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                let content = match fs::read_to_string(entry.path()) {
+                    Ok(c) => c,
+                    Err(_) => continue,
+                };
+                let part: serde_json::Value = match serde_json::from_str(&content) {
+                    Ok(v) => v,
+                    Err(_) => continue,
+                };
                 let part_type = part.get("type").and_then(|t| t.as_str()).unwrap_or("");
                 if part_type == "text" {
-                    part.get("text").and_then(|t| t.as_str()).map(String::from)
-                } else {
-                    None
-                }
-            })
-            .collect();
-        if !texts.is_empty() {
-            return Some(texts.join("\n"));
-        }
-    }
-
-    // Try content array (standard AI message format)
-    if let Some(content) = data.get("content") {
-        if let Some(arr) = content.as_array() {
-            let texts: Vec<String> = arr
-                .iter()
-                .filter_map(|item| {
-                    let item_type = item.get("type").and_then(|t| t.as_str()).unwrap_or("");
-                    if item_type == "text" {
-                        item.get("text").and_then(|t| t.as_str()).map(String::from)
-                    } else {
-                        None
+                    if let Some(text) = part.get("text").and_then(|t| t.as_str()) {
+                        if !text.is_empty() {
+                            return Some(truncate_message(text, 200));
+                        }
                     }
-                })
-                .collect();
-            if !texts.is_empty() {
-                return Some(texts.join("\n"));
+                }
             }
-        } else if let Some(s) = content.as_str() {
-            if !s.is_empty() {
-                return Some(s.to_string());
-            }
-        }
-    }
-
-    // Try direct text field
-    if let Some(text) = data.get("text").and_then(|t| t.as_str()) {
-        if !text.is_empty() {
-            return Some(text.to_string());
         }
     }
 
     None
 }
 
+/// Load a full session by reading messages and their parts.
 fn load_opencode_session(
-    conn: &Connection,
+    project_dir: &std::path::Path,
     session_id: &str,
 ) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
+    let msg_dir = project_dir
+        .join("storage/session/message")
+        .join(session_id);
+    if !msg_dir.exists() {
+        return Ok(vec![]);
+    }
+
+    // Read all messages and sort by creation time
+    let mut msg_entries: Vec<(i64, String, serde_json::Value)> = Vec::new(); // (time, msg_id, msg_data)
+
+    if let Ok(entries) = fs::read_dir(&msg_dir) {
+        for entry in entries.filter_map(|e| e.ok()) {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let content = match fs::read_to_string(&path) {
+                Ok(c) => c,
+                Err(_) => continue,
+            };
+            let msg: serde_json::Value = match serde_json::from_str(&content) {
+                Ok(v) => v,
+                Err(_) => continue,
+            };
+            let msg_id = msg
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let time_created = msg
+                .get("time")
+                .and_then(|t| t.get("created"))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
+            if !msg_id.is_empty() {
+                msg_entries.push((time_created, msg_id, msg));
+            }
+        }
+    }
+
+    msg_entries.sort_by_key(|(t, _, _)| *t);
+
     let mut messages = Vec::new();
 
-    let mut stmt = conn.prepare(
-        "SELECT data, time_created FROM message \
-         WHERE session_id = ?1 \
-         ORDER BY time_created ASC",
-    )?;
-
-    let rows = stmt.query_map([session_id], |row| {
-        let data: String = row.get(0)?;
-        let time_created: f64 = row.get::<_, f64>(1).unwrap_or(0.0);
-        Ok((data, time_created))
-    })?;
-
-    for row in rows {
-        let (data_str, time_created) = match row {
-            Ok(r) => r,
-            Err(_) => continue,
-        };
-
-        let data: serde_json::Value = match serde_json::from_str(&data_str) {
-            Ok(v) => v,
-            Err(_) => continue,
-        };
-
-        let timestamp = if time_created > 0.0 {
-            let secs = time_created as i64;
-            let nanos = ((time_created - secs as f64) * 1_000_000_000.0) as u32;
-            chrono::DateTime::from_timestamp(secs, nanos).map(|dt| dt.to_rfc3339())
+    for (time_created, msg_id, msg_data) in &msg_entries {
+        let role = msg_data
+            .get("role")
+            .and_then(|r| r.as_str())
+            .unwrap_or("unknown");
+        let timestamp = if *time_created > 0 {
+            millis_to_rfc3339(*time_created)
         } else {
             None
         };
 
-        let role = data
-            .get("role")
-            .and_then(|r| r.as_str())
-            .unwrap_or("unknown");
+        // Read parts for this message
+        let part_dir = project_dir
+            .join("storage/session/part")
+            .join(session_id)
+            .join(msg_id);
 
-        // Process parts if available (OpenCode MessageV2 format)
-        if let Some(parts) = data.get("parts").and_then(|p| p.as_array()) {
-            for part in parts {
-                let part_type = part.get("type").and_then(|t| t.as_str()).unwrap_or("");
+        if !part_dir.exists() {
+            continue;
+        }
 
-                match part_type {
-                    "text" => {
-                        let text = part
-                            .get("text")
-                            .and_then(|t| t.as_str())
-                            .unwrap_or("")
-                            .to_string();
-                        if !text.is_empty() {
-                            messages.push(SessionMessage {
-                                role: role.to_string(),
-                                content: text,
-                                timestamp: timestamp.clone(),
-                                message_type: "text".to_string(),
-                                tool_use: None,
-                                tool_result: None,
-                            });
-                        }
+        // Collect and sort parts by their ID (which encodes creation order)
+        let mut parts: Vec<(String, serde_json::Value)> = Vec::new();
+
+        if let Ok(entries) = fs::read_dir(&part_dir) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                    continue;
+                }
+                let content = match fs::read_to_string(&path) {
+                    Ok(c) => c,
+                    Err(_) => continue,
+                };
+                let part: serde_json::Value = match serde_json::from_str(&content) {
+                    Ok(v) => v,
+                    Err(_) => continue,
+                };
+                let part_id = part
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                parts.push((part_id, part));
+            }
+        }
+
+        // Sort parts by ID (lexicographic on the ID gives chronological order
+        // since the IDs encode timestamps)
+        parts.sort_by(|(a, _), (b, _)| a.cmp(b));
+
+        for (_, part) in &parts {
+            let part_type = part.get("type").and_then(|t| t.as_str()).unwrap_or("");
+
+            match part_type {
+                "text" => {
+                    let text = part
+                        .get("text")
+                        .and_then(|t| t.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    if !text.is_empty() {
+                        messages.push(SessionMessage {
+                            role: role.to_string(),
+                            content: text,
+                            timestamp: timestamp.clone(),
+                            message_type: "text".to_string(),
+                            tool_use: None,
+                            tool_result: None,
+                        });
                     }
-                    "tool" => {
-                        let tool_name = part
-                            .get("tool")
-                            .and_then(|t| t.as_str())
-                            .unwrap_or("tool")
-                            .to_string();
+                }
+                "tool" => {
+                    let tool_name = part
+                        .get("tool")
+                        .and_then(|t| t.as_str())
+                        .unwrap_or("tool")
+                        .to_string();
 
-                        let state = part.get("state");
+                    let state = part.get("state");
 
-                        // Tool input
-                        let input = state
-                            .and_then(|s| s.get("input"))
-                            .map(|v| {
-                                if let Some(s) = v.as_str() {
-                                    truncate_message(s, 500)
-                                } else {
-                                    truncate_message(
-                                        &serde_json::to_string_pretty(v).unwrap_or_default(),
-                                        500,
-                                    )
-                                }
-                            })
-                            .unwrap_or_default();
+                    // Tool input
+                    let input = state
+                        .and_then(|s| s.get("input"))
+                        .map(|v| {
+                            if let Some(s) = v.as_str() {
+                                truncate_message(s, 500)
+                            } else {
+                                truncate_message(
+                                    &serde_json::to_string_pretty(v).unwrap_or_default(),
+                                    500,
+                                )
+                            }
+                        })
+                        .unwrap_or_default();
 
+                    messages.push(SessionMessage {
+                        role: role.to_string(),
+                        content: String::new(),
+                        timestamp: timestamp.clone(),
+                        message_type: "tool_use".to_string(),
+                        tool_use: Some(ToolUseInfo {
+                            name: tool_name,
+                            input_preview: input,
+                        }),
+                        tool_result: None,
+                    });
+
+                    // Tool output if available
+                    let output = state
+                        .and_then(|s| s.get("output"))
+                        .map(|v| {
+                            if let Some(s) = v.as_str() {
+                                truncate_message(s, 2000)
+                            } else {
+                                truncate_message(
+                                    &serde_json::to_string_pretty(v).unwrap_or_default(),
+                                    2000,
+                                )
+                            }
+                        })
+                        .unwrap_or_default();
+
+                    if !output.is_empty() {
                         messages.push(SessionMessage {
                             role: role.to_string(),
                             content: String::new(),
                             timestamp: timestamp.clone(),
-                            message_type: "tool_use".to_string(),
-                            tool_use: Some(ToolUseInfo {
-                                name: tool_name,
-                                input_preview: input,
-                            }),
+                            message_type: "tool_result".to_string(),
+                            tool_use: None,
+                            tool_result: Some(output),
+                        });
+                    }
+                }
+                "reasoning" => {
+                    let text = part
+                        .get("text")
+                        .and_then(|t| t.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    if !text.is_empty() {
+                        messages.push(SessionMessage {
+                            role: role.to_string(),
+                            content: format!("*Reasoning:* {}", text),
+                            timestamp: timestamp.clone(),
+                            message_type: "text".to_string(),
+                            tool_use: None,
                             tool_result: None,
                         });
-
-                        // Tool output if available
-                        let output = state
-                            .and_then(|s| s.get("output"))
-                            .map(|v| {
-                                if let Some(s) = v.as_str() {
-                                    truncate_message(s, 2000)
-                                } else {
-                                    truncate_message(
-                                        &serde_json::to_string_pretty(v).unwrap_or_default(),
-                                        2000,
-                                    )
-                                }
-                            })
-                            .unwrap_or_default();
-
-                        if !output.is_empty() {
-                            messages.push(SessionMessage {
-                                role: role.to_string(),
-                                content: String::new(),
-                                timestamp: timestamp.clone(),
-                                message_type: "tool_result".to_string(),
-                                tool_use: None,
-                                tool_result: Some(output),
-                            });
-                        }
                     }
-                    "reasoning" => {
-                        let text = part
-                            .get("text")
-                            .and_then(|t| t.as_str())
-                            .unwrap_or("")
-                            .to_string();
-                        if !text.is_empty() {
-                            messages.push(SessionMessage {
-                                role: role.to_string(),
-                                content: format!("*Reasoning:* {}", text),
-                                timestamp: timestamp.clone(),
-                                message_type: "text".to_string(),
-                                tool_use: None,
-                                tool_result: None,
-                            });
-                        }
-                    }
-                    _ => {}
                 }
-            }
-        } else {
-            // Fallback: try standard content format
-            if let Some(text) = extract_message_text(&data) {
-                if !text.is_empty() {
-                    messages.push(SessionMessage {
-                        role: role.to_string(),
-                        content: text,
-                        timestamp: timestamp.clone(),
-                        message_type: "text".to_string(),
-                        tool_use: None,
-                        tool_result: None,
-                    });
-                }
+                // Skip step-start, step-finish and other meta parts
+                _ => {}
             }
         }
     }
