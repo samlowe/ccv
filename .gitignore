@@ -2,6 +2,7 @@
 src-tauri/target/
 
 # Node
+node_modules/
 ui/node_modules/
 ui/dist/
 
@@ -14,6 +15,9 @@ ui/dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# Claude
+.claude/backups/
 
 # Tauri
 src-tauri/gen/

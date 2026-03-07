@@ -10,9 +10,9 @@ interface Props {
   messages: SessionMessage[];
 }
 
-type ContentFormat = "json" | "xml" | "diff" | "markdown" | "plain";
+type ContentFormat = "json" | "xml" | "diff" | "grep" | "markdown" | "plain";
 
-function detectContentFormat(content: string): ContentFormat {
+export function detectContentFormat(content: string): ContentFormat {
   const trimmed = content.trim();
 
   // JSON: starts with { or [ and parses successfully
@@ -40,7 +40,7 @@ function detectContentFormat(content: string): ContentFormat {
   const lines = trimmed.split("\n").filter((l) => l.trim());
   const grepLines = lines.filter((l) => /^\d+[-:]/.test(l));
   if (grepLines.length >= 3 && grepLines.length / lines.length >= 0.5) {
-    return "diff";
+    return "grep";
   }
 
   const mdPatterns = [
@@ -213,14 +213,15 @@ function SmartContent({ content }: { content: string }) {
     );
   }
 
-  if (format === "json" || format === "xml" || format === "diff") {
+  if (format === "json" || format === "xml" || format === "diff" || format === "grep") {
+    const lang = format === "grep" ? "text" : format;
     return (
       <ReactMarkdown
         remarkPlugins={remarkPlugins}
         rehypePlugins={rehypePlugins}
         components={markdownComponents}
       >
-        {codeFence(content, format)}
+        {codeFence(content, lang)}
       </ReactMarkdown>
     );
   }
@@ -325,7 +326,7 @@ function MessageBubble({ message }: { message: SessionMessage }) {
         message.content &&
         (() => {
           const fmt = detectContentFormat(message.content);
-          if (fmt === "json" || fmt === "xml" || fmt === "diff") {
+          if (fmt === "json" || fmt === "xml" || fmt === "diff" || fmt === "grep") {
             return <SmartContent content={message.content} />;
           }
           return (

@@ -3,12 +3,13 @@ import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { listCommands } from "../hooks/useTauri";
-import type { CommandEntry } from "../types";
+import type { CommandEntry, ProviderId } from "../types";
+import { ErrorBanner } from "./ErrorBanner";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
 
 interface Props {
-  claudePath: string;
+  providerId: ProviderId;
 }
 
 function commandMatchesFilter(cmd: CommandEntry, query: string): boolean {
@@ -115,26 +116,31 @@ function CommandDetailPanel({ command }: { command: CommandEntry | null }) {
   );
 }
 
-export function CommandsTab({ claudePath }: Props) {
+export function CommandsTab({ providerId }: Props) {
   const [commands, setCommands] = useState<CommandEntry[]>([]);
   const [selectedCommand, setSelectedCommand] = useState<CommandEntry | null>(null);
   const [filter, setFilter] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!claudePath) return;
+    if (!providerId) return;
+    setSelectedCommand(null);
+    setFilter("");
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
     });
-    listCommands(claudePath)
+    setError(null);
+    listCommands(providerId)
       .then((entries) => {
         if (cancelled) return;
         setCommands(entries);
       })
-      .catch(() => {
+      .catch((e) => {
         if (cancelled) return;
         setCommands([]);
+        setError(`Failed to load commands: ${e}`);
       })
       .finally(() => {
         if (cancelled) return;
@@ -143,31 +149,34 @@ export function CommandsTab({ claudePath }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [claudePath]);
+  }, [providerId]);
 
   const filtered = useMemo(() => filterCommands(commands, filter), [commands, filter]);
 
   return (
-    <div className="flex h-full">
-      <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
-        <SearchFilter
-          value={filter}
-          onChange={setFilter}
-          placeholder="Filter commands..."
-          resultCount={filtered.length}
-        />
-        <div className="flex-1 overflow-y-auto p-2 space-y-2">
-          <CommandListBody
-            loading={loading}
-            filtered={filtered}
-            selectedCommand={selectedCommand}
-            onSelectCommand={setSelectedCommand}
+    <div className="flex flex-col h-full">
+      {error && <ErrorBanner message={error} />}
+      <div className="flex flex-1 overflow-hidden">
+        <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
+          <SearchFilter
+            value={filter}
+            onChange={setFilter}
+            placeholder="Filter commands..."
+            resultCount={filtered.length}
           />
+          <div className="flex-1 overflow-y-auto p-2 space-y-2">
+            <CommandListBody
+              loading={loading}
+              filtered={filtered}
+              selectedCommand={selectedCommand}
+              onSelectCommand={setSelectedCommand}
+            />
+          </div>
         </div>
-      </div>
 
-      <div className="flex-1 overflow-hidden flex flex-col">
-        <CommandDetailPanel command={selectedCommand} />
+        <div className="flex-1 overflow-hidden flex flex-col">
+          <CommandDetailPanel command={selectedCommand} />
+        </div>
       </div>
     </div>
   );

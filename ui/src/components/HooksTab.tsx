@@ -5,11 +5,12 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { listHooks, readFileContent } from "../hooks/useTauri";
-import type { HookConfig } from "../types";
+import type { HookConfig, ProviderId } from "../types";
+import { ErrorBanner } from "./ErrorBanner";
 import { SearchFilter } from "./SearchFilter";
 
 interface Props {
-  claudePath: string;
+  providerId: ProviderId;
 }
 
 function hookMatchesFilter(hook: HookConfig, query: string): boolean {
@@ -183,27 +184,33 @@ function isFilePath(path: string | undefined): boolean {
   return path.startsWith("/") || path.startsWith("~");
 }
 
-export function HooksTab({ claudePath }: Props) {
+export function HooksTab({ providerId }: Props) {
   const [hooks, setHooks] = useState<HookConfig[]>([]);
   const [selectedHook, setSelectedHook] = useState<HookConfig | null>(null);
   const [scriptContent, setScriptContent] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!claudePath) return;
+    if (!providerId) return;
+    setSelectedHook(null);
+    setScriptContent(null);
+    setFilter("");
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
     });
-    listHooks(claudePath)
+    setError(null);
+    listHooks(providerId)
       .then((entries) => {
         if (cancelled) return;
         setHooks(entries);
       })
-      .catch(() => {
+      .catch((e) => {
         if (cancelled) return;
         setHooks([]);
+        setError(`Failed to load hooks: ${e}`);
       })
       .finally(() => {
         if (cancelled) return;
@@ -212,7 +219,7 @@ export function HooksTab({ claudePath }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [claudePath]);
+  }, [providerId]);
 
   const filtered = useMemo(() => filterHooks(hooks, filter), [hooks, filter]);
 
@@ -231,26 +238,29 @@ export function HooksTab({ claudePath }: Props) {
   };
 
   return (
-    <div className="flex h-full">
-      <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
-        <SearchFilter
-          value={filter}
-          onChange={setFilter}
-          placeholder="Filter hooks..."
-          resultCount={filtered.length}
-        />
-        <div className="flex-1 overflow-y-auto p-2 space-y-2">
-          <HookListBody
-            loading={loading}
-            filtered={filtered}
-            selectedHook={selectedHook}
-            onSelectHook={handleSelectHook}
+    <div className="flex flex-col h-full">
+      {error && <ErrorBanner message={error} />}
+      <div className="flex flex-1 overflow-hidden">
+        <div className="w-72 shrink-0 flex flex-col border-r overflow-hidden bg-sidebar border-border">
+          <SearchFilter
+            value={filter}
+            onChange={setFilter}
+            placeholder="Filter hooks..."
+            resultCount={filtered.length}
           />
+          <div className="flex-1 overflow-y-auto p-2 space-y-2">
+            <HookListBody
+              loading={loading}
+              filtered={filtered}
+              selectedHook={selectedHook}
+              onSelectHook={handleSelectHook}
+            />
+          </div>
         </div>
-      </div>
 
-      <div className="flex-1 overflow-hidden flex flex-col">
-        <HookDetailPanel hook={selectedHook} scriptContent={scriptContent} />
+        <div className="flex-1 overflow-hidden flex flex-col">
+          <HookDetailPanel hook={selectedHook} scriptContent={scriptContent} />
+        </div>
       </div>
     </div>
   );
