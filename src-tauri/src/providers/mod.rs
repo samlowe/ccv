@@ -2,6 +2,7 @@ pub mod claude;
 pub mod codex;
 pub mod cursor;
 pub mod gemini;
+pub mod opencode;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -238,6 +239,21 @@ pub fn discover_providers() -> Vec<ProviderInfo> {
             let provider = gemini::GeminiProvider::new(gemini_path);
             providers.push(provider.info());
         }
+
+        // OpenCode: ~/.local/share/opencode (data) + ~/.config/opencode (config)
+        let opencode_data_path = std::env::var("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| home.join(".local/share"))
+            .join("opencode");
+        let opencode_config_path = std::env::var("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| home.join(".config"))
+            .join("opencode");
+        if opencode_data_path.exists() || opencode_config_path.exists() {
+            let provider =
+                opencode::OpenCodeProvider::new(opencode_data_path, opencode_config_path);
+            providers.push(provider.info());
+        }
     }
 
     providers
@@ -283,6 +299,24 @@ pub fn get_provider(id: &str) -> Result<Box<dyn Provider>, String> {
                 Ok(Box::new(gemini::GeminiProvider::new(path)))
             } else {
                 Err("Gemini CLI directory not found".to_string())
+            }
+        }
+        "opencode" => {
+            let data_path = std::env::var("XDG_DATA_HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| home.join(".local/share"))
+                .join("opencode");
+            let config_path = std::env::var("XDG_CONFIG_HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| home.join(".config"))
+                .join("opencode");
+            if data_path.exists() || config_path.exists() {
+                Ok(Box::new(opencode::OpenCodeProvider::new(
+                    data_path,
+                    config_path,
+                )))
+            } else {
+                Err("OpenCode data directory not found".to_string())
             }
         }
         _ => Err(format!("Unknown provider: {}", id)),
