@@ -23,6 +23,8 @@ impl Provider for CodexProvider {
         let agents_override = self.path.join("AGENTS.override.md");
         let rules_dir = self.path.join("rules");
 
+        let skills_dir = self.path.join("skills");
+
         // Check config.toml for MCP servers (shown as "skills")
         let has_mcp_servers = if config_file.exists() {
             let content = fs::read_to_string(&config_file).unwrap_or_default();
@@ -30,6 +32,9 @@ impl Provider for CodexProvider {
         } else {
             false
         };
+
+        // Check for skills directory with SKILL.md files
+        let has_skill_files = skills_dir.exists();
 
         ProviderInfo {
             id: "codex".to_string(),
@@ -39,7 +44,7 @@ impl Provider for CodexProvider {
                 has_sessions: sessions_dir.exists(),
                 has_instructions: agents_md.exists() || agents_override.exists(),
                 has_config: config_file.exists(),
-                has_skills: has_mcp_servers,
+                has_skills: has_mcp_servers || has_skill_files,
                 has_plans: false,
                 has_hooks: false,
                 has_commands: false,
@@ -213,64 +218,105 @@ impl Provider for CodexProvider {
 
     fn list_skills(&self) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
         let config_path = self.path.join("config.toml");
+        let skills_dir = self.path.join("skills");
         let mut skills = Vec::new();
 
-        if !config_path.exists() {
-            return Ok(skills);
+        // MCP servers from config.toml
+        if config_path.exists() {
+            if let Ok(content) = fs::read_to_string(&config_path) {
+                if let Ok(toml_value) = toml::from_str::<toml::Value>(&content) {
+                    if let Some(mcp_servers) =
+                        toml_value.get("mcp_servers").and_then(|v| v.as_table())
+                    {
+                        for (name, server_config) in mcp_servers {
+                            let command = server_config
+                                .get("command")
+                                .and_then(|c| c.as_str())
+                                .unwrap_or("")
+                                .to_string();
+
+                            let args = server_config
+                                .get("args")
+                                .and_then(|a| a.as_array())
+                                .map(|arr| {
+                                    arr.iter()
+                                        .filter_map(|v| v.as_str())
+                                        .collect::<Vec<_>>()
+                                        .join(" ")
+                                })
+                                .unwrap_or_default();
+
+                            let enabled = server_config
+                                .get("enabled")
+                                .and_then(|e| e.as_bool())
+                                .unwrap_or(true);
+
+                            let description = if !command.is_empty() {
+                                let status = if enabled { "" } else { " [disabled]" };
+                                Some(
+                                    format!("MCP Server: {} {}{}", command, args, status)
+                                        .trim()
+                                        .to_string(),
+                                )
+                            } else {
+                                Some("MCP Server".to_string())
+                            };
+
+                            let skill_content =
+                                toml::to_string_pretty(server_config).unwrap_or_default();
+
+                            let mut frontmatter = HashMap::new();
+                            frontmatter.insert("type".to_string(), "mcp_server".to_string());
+                            if !command.is_empty() {
+                                frontmatter.insert("command".to_string(), command);
+                            }
+                            if !enabled {
+                                frontmatter.insert("enabled".to_string(), "false".to_string());
+                            }
+
+                            skills.push(SkillEntry {
+                                name: name.clone(),
+                                path: config_path.to_string_lossy().to_string(),
+                                description,
+                                content: skill_content,
+                                frontmatter,
+                            });
+                        }
+                    }
+                }
+            }
         }
 
-        let content = fs::read_to_string(&config_path)?;
-        let toml_value: toml::Value = toml::from_str(&content)?;
+        // SKILL.md files from skills/ directory
+        if skills_dir.exists() {
+            for entry in WalkDir::new(&skills_dir)
+                .min_depth(1)
+                .into_iter()
+                .filter_map(|e| e.ok())
+            {
+                let path = entry.path();
+                if path.file_name().and_then(|f| f.to_str()) == Some("SKILL.md") {
+                    let content = fs::read_to_string(path)?;
+                    let (frontmatter, _body) = parse_frontmatter(&content);
 
-        if let Some(mcp_servers) = toml_value.get("mcp_servers").and_then(|v| v.as_table()) {
-            for (name, server_config) in mcp_servers {
-                let command = server_config
-                    .get("command")
-                    .and_then(|c| c.as_str())
-                    .unwrap_or("")
-                    .to_string();
+                    let name = frontmatter.get("name").cloned().unwrap_or_else(|| {
+                        path.parent()
+                            .and_then(|p| p.file_name())
+                            .and_then(|f| f.to_str())
+                            .unwrap_or("unknown")
+                            .to_string()
+                    });
 
-                let args = server_config
-                    .get("args")
-                    .and_then(|a| a.as_array())
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|v| v.as_str())
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    })
-                    .unwrap_or_default();
+                    let description = frontmatter.get("description").cloned();
 
-                let enabled = server_config
-                    .get("enabled")
-                    .and_then(|e| e.as_bool())
-                    .unwrap_or(true);
-
-                let description = if !command.is_empty() {
-                    let status = if enabled { "" } else { " [disabled]" };
-                    Some(format!("MCP Server: {} {}{}", command, args, status).trim().to_string())
-                } else {
-                    Some("MCP Server".to_string())
-                };
-
-                let skill_content = toml::to_string_pretty(server_config).unwrap_or_default();
-
-                let mut frontmatter = HashMap::new();
-                frontmatter.insert("type".to_string(), "mcp_server".to_string());
-                if !command.is_empty() {
-                    frontmatter.insert("command".to_string(), command);
+                    skills.push(SkillEntry {
+                        name,
+                        path: path.to_string_lossy().to_string(),
+                        description,
+                        content,
+                        frontmatter,
+                    });
                 }
-                if !enabled {
-                    frontmatter.insert("enabled".to_string(), "false".to_string());
-                }
-
-                skills.push(SkillEntry {
-                    name: name.clone(),
-                    path: config_path.to_string_lossy().to_string(),
-                    description,
-                    content: skill_content,
-                    frontmatter,
-                });
             }
         }
 
@@ -280,17 +326,6 @@ impl Provider for CodexProvider {
 }
 
 // --- Codex-specific helpers ---
-
-fn safe_truncate(s: &str, max_bytes: usize) -> &str {
-    if s.len() <= max_bytes {
-        return s;
-    }
-    let mut end = max_bytes;
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    &s[..end]
-}
 
 fn parse_codex_session_summary(
     path: &Path,
@@ -621,3 +656,216 @@ fn load_codex_session(
 
     Ok(messages)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    // --- Session summary parsing ---
+
+    fn write_jsonl_file(lines: &[&str]) -> tempfile::NamedTempFile {
+        let mut f = tempfile::NamedTempFile::with_suffix(".jsonl").unwrap();
+        for line in lines {
+            writeln!(f, "{}", line).unwrap();
+        }
+        f.flush().unwrap();
+        f
+    }
+
+    #[test]
+    fn summary_event_msg_format() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "event_msg", "timestamp": "2026-01-01T00:00:00Z", "payload": {"type": "user_message", "message": "Hello codex"}}"#,
+            r#"{"type": "event_msg", "timestamp": "2026-01-01T00:00:01Z", "payload": {"type": "agent_message", "message": "Hi!"}}"#,
+        ]);
+        let (first_msg, ts, count) = parse_codex_session_summary(f.path()).unwrap();
+        assert_eq!(first_msg.unwrap(), "Hello codex");
+        assert_eq!(ts.unwrap(), "2026-01-01T00:00:00Z");
+        assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn summary_response_item_format() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "response_item", "timestamp": "2026-01-01T10:00:00Z", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "What is Rust?"}]}}"#,
+            r#"{"type": "response_item", "timestamp": "2026-01-01T10:00:01Z", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "A language."}]}}"#,
+        ]);
+        let (first_msg, ts, count) = parse_codex_session_summary(f.path()).unwrap();
+        assert_eq!(first_msg.unwrap(), "What is Rust?");
+        assert_eq!(ts.unwrap(), "2026-01-01T10:00:00Z");
+        assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn summary_empty_file() {
+        let f = write_jsonl_file(&[]);
+        let (first_msg, ts, count) = parse_codex_session_summary(f.path()).unwrap();
+        assert!(first_msg.is_none());
+        assert!(ts.is_none());
+        assert_eq!(count, 0);
+    }
+
+    // --- Session loading ---
+
+    #[test]
+    fn load_event_msg_session() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "event_msg", "timestamp": "2026-01-01T00:00:00Z", "payload": {"type": "user_message", "message": "Hello"}}"#,
+            r#"{"type": "event_msg", "timestamp": "2026-01-01T00:00:01Z", "payload": {"type": "agent_message", "message": "Hi there"}}"#,
+        ]);
+        let messages = load_codex_session(f.path()).unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].role, "user");
+        assert_eq!(messages[0].content, "Hello");
+        assert_eq!(messages[1].role, "assistant");
+        assert_eq!(messages[1].content, "Hi there");
+    }
+
+    #[test]
+    fn load_exec_command_events() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "event_msg", "timestamp": "2026-01-01T00:00:00Z", "payload": {"type": "exec_command_begin", "command": ["ls", "-la"]}}"#,
+            r#"{"type": "event_msg", "timestamp": "2026-01-01T00:00:01Z", "payload": {"type": "exec_command_end", "aggregated_output": "file1\nfile2", "exit_code": 0}}"#,
+        ]);
+        let messages = load_codex_session(f.path()).unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].message_type, "tool_use");
+        let tu = messages[0].tool_use.as_ref().unwrap();
+        assert_eq!(tu.name, "shell");
+        assert!(tu.input_preview.contains("ls"));
+
+        assert_eq!(messages[1].message_type, "tool_result");
+        assert!(messages[1].tool_result.as_ref().unwrap().contains("file1"));
+    }
+
+    #[test]
+    fn load_response_item_function_call() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "response_item", "timestamp": "2026-01-01T00:00:00Z", "payload": {"type": "function_call", "name": "read_file", "arguments": "{\"path\": \"test.txt\"}"}}"#,
+            r#"{"type": "response_item", "timestamp": "2026-01-01T00:00:01Z", "payload": {"type": "function_call_output", "output": "file contents here"}}"#,
+        ]);
+        let messages = load_codex_session(f.path()).unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].message_type, "tool_use");
+        assert_eq!(messages[0].tool_use.as_ref().unwrap().name, "read_file");
+        assert_eq!(messages[1].message_type, "tool_result");
+        assert_eq!(
+            messages[1].tool_result.as_deref(),
+            Some("file contents here")
+        );
+    }
+
+    // --- Skills directory ---
+
+    #[test]
+    fn list_skills_from_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill_dir = dir.path().join("skills").join("brainstorming");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        std::fs::write(
+            skill_dir.join("SKILL.md"),
+            "---\nname: brainstorming\ndescription: \"Brainstorm ideas\"\n---\n\n# Brainstorming\n",
+        )
+        .unwrap();
+
+        let provider = CodexProvider::new(dir.path().to_path_buf());
+        let skills = provider.list_skills().unwrap();
+        assert_eq!(skills.len(), 1);
+        assert_eq!(skills[0].name, "brainstorming");
+        assert_eq!(skills[0].description.as_deref(), Some("Brainstorm ideas"));
+    }
+
+    #[test]
+    fn list_skills_mcp_from_config() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("config.toml"),
+            r#"
+[mcp_servers.my-server]
+command = "npx"
+args = ["-y", "my-server"]
+"#,
+        )
+        .unwrap();
+
+        let provider = CodexProvider::new(dir.path().to_path_buf());
+        let skills = provider.list_skills().unwrap();
+        assert_eq!(skills.len(), 1);
+        assert_eq!(skills[0].name, "my-server");
+        assert!(skills[0]
+            .description
+            .as_ref()
+            .unwrap()
+            .contains("npx"));
+    }
+
+    #[test]
+    fn list_skills_combined() {
+        let dir = tempfile::tempdir().unwrap();
+
+        // MCP server in config
+        std::fs::write(
+            dir.path().join("config.toml"),
+            "[mcp_servers.server1]\ncommand = \"node\"\n",
+        )
+        .unwrap();
+
+        // SKILL.md in skills dir
+        let skill_dir = dir.path().join("skills").join("my-skill");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        std::fs::write(
+            skill_dir.join("SKILL.md"),
+            "---\nname: my-skill\n---\n# Skill\n",
+        )
+        .unwrap();
+
+        let provider = CodexProvider::new(dir.path().to_path_buf());
+        let skills = provider.list_skills().unwrap();
+        assert_eq!(skills.len(), 2);
+        let names: Vec<&str> = skills.iter().map(|s| s.name.as_str()).collect();
+        assert!(names.contains(&"server1"));
+        assert!(names.contains(&"my-skill"));
+    }
+
+    #[test]
+    fn list_skills_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let provider = CodexProvider::new(dir.path().to_path_buf());
+        let skills = provider.list_skills().unwrap();
+        assert!(skills.is_empty());
+    }
+
+    #[test]
+    fn info_detects_skills_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("skills")).unwrap();
+
+        let provider = CodexProvider::new(dir.path().to_path_buf());
+        let info = provider.info();
+        assert!(info.capabilities.has_skills);
+    }
+
+    #[test]
+    fn info_detects_mcp_servers() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("config.toml"),
+            "[mcp_servers.test]\ncommand = \"echo\"\n",
+        )
+        .unwrap();
+
+        let provider = CodexProvider::new(dir.path().to_path_buf());
+        let info = provider.info();
+        assert!(info.capabilities.has_skills);
+    }
+
+    #[test]
+    fn info_no_skills() {
+        let dir = tempfile::tempdir().unwrap();
+        let provider = CodexProvider::new(dir.path().to_path_buf());
+        let info = provider.info();
+        assert!(!info.capabilities.has_skills);
+    }
+}
+

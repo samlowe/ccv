@@ -1,4 +1,4 @@
-export type ProviderId = "claude" | "codex" | "cursor";
+export type ProviderId = "claude" | "codex" | "cursor" | "gemini";
 
 export interface ProviderInfo {
   id: ProviderId;

@@ -135,6 +135,55 @@ pub trait Provider: Send + Sync {
     }
 }
 
+// --- Shared helpers ---
+
+/// Safely truncate a string at a character boundary.
+pub(crate) fn safe_truncate(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
+/// Parse YAML-style frontmatter delimited by `---` lines.
+/// Strips surrounding quotes from values.
+pub(crate) fn parse_frontmatter(content: &str) -> (HashMap<String, String>, String) {
+    let mut frontmatter = HashMap::new();
+
+    if !content.starts_with("---") {
+        return (frontmatter, content.to_string());
+    }
+
+    let rest = &content[3..];
+    if let Some(end_idx) = rest.find("\n---") {
+        let fm_str = &rest[..end_idx];
+        let body = &rest[end_idx + 4..];
+
+        for line in fm_str.lines() {
+            let line = line.trim();
+            if let Some(colon_idx) = line.find(':') {
+                let key = line[..colon_idx].trim().to_string();
+                let mut value = line[colon_idx + 1..].trim().to_string();
+                // Strip surrounding quotes
+                if (value.starts_with('"') && value.ends_with('"'))
+                    || (value.starts_with('\'') && value.ends_with('\''))
+                {
+                    value = value[1..value.len() - 1].to_string();
+                }
+                frontmatter.insert(key, value);
+            }
+        }
+
+        return (frontmatter, body.trim_start().to_string());
+    }
+
+    (frontmatter, content.to_string())
+}
+
 // --- Provider discovery ---
 
 pub fn discover_providers() -> Vec<ProviderInfo> {
@@ -244,5 +293,113 @@ fn get_cursor_data_path(home: &std::path::Path) -> Option<PathBuf> {
     #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // --- safe_truncate ---
+
+    #[test]
+    fn safe_truncate_short_string() {
+        assert_eq!(safe_truncate("hello", 10), "hello");
+    }
+
+    #[test]
+    fn safe_truncate_exact_length() {
+        assert_eq!(safe_truncate("hello", 5), "hello");
+    }
+
+    #[test]
+    fn safe_truncate_truncates() {
+        assert_eq!(safe_truncate("hello world", 5), "hello");
+    }
+
+    #[test]
+    fn safe_truncate_empty() {
+        assert_eq!(safe_truncate("", 5), "");
+    }
+
+    #[test]
+    fn safe_truncate_multibyte_char_boundary() {
+        // "café" = 5 bytes (é is 2 bytes), truncating at 4 should not split é
+        let s = "café";
+        assert_eq!(s.len(), 5);
+        let result = safe_truncate(s, 4);
+        assert_eq!(result, "caf");
+    }
+
+    #[test]
+    fn safe_truncate_emoji() {
+        let s = "hi 🎉 there";
+        // 🎉 is 4 bytes, starts at byte 3
+        let result = safe_truncate(s, 5);
+        assert_eq!(result, "hi ");
+    }
+
+    // --- parse_frontmatter ---
+
+    #[test]
+    fn parse_frontmatter_no_frontmatter() {
+        let content = "Just some content\nwith lines";
+        let (fm, body) = parse_frontmatter(content);
+        assert!(fm.is_empty());
+        assert_eq!(body, content);
+    }
+
+    #[test]
+    fn parse_frontmatter_basic() {
+        let content = "---\nname: my-skill\ndescription: A test skill\n---\n\n# Body here";
+        let (fm, body) = parse_frontmatter(content);
+        assert_eq!(fm.get("name").unwrap(), "my-skill");
+        assert_eq!(fm.get("description").unwrap(), "A test skill");
+        assert_eq!(body, "# Body here");
+    }
+
+    #[test]
+    fn parse_frontmatter_strips_double_quotes() {
+        let content = "---\nname: \"my-skill\"\ndescription: \"A quoted description\"\n---\nBody";
+        let (fm, _body) = parse_frontmatter(content);
+        assert_eq!(fm.get("name").unwrap(), "my-skill");
+        assert_eq!(fm.get("description").unwrap(), "A quoted description");
+    }
+
+    #[test]
+    fn parse_frontmatter_strips_single_quotes() {
+        let content = "---\nname: 'my-skill'\n---\nBody";
+        let (fm, _body) = parse_frontmatter(content);
+        assert_eq!(fm.get("name").unwrap(), "my-skill");
+    }
+
+    #[test]
+    fn parse_frontmatter_preserves_inner_quotes() {
+        let content = "---\nname: it's a \"test\"\n---\nBody";
+        let (fm, _body) = parse_frontmatter(content);
+        // Mismatched quotes — not stripped
+        assert_eq!(fm.get("name").unwrap(), "it's a \"test\"");
+    }
+
+    #[test]
+    fn parse_frontmatter_value_with_colon() {
+        let content = "---\ndescription: MCP Server: npx foo\n---\nBody";
+        let (fm, _body) = parse_frontmatter(content);
+        assert_eq!(fm.get("description").unwrap(), "MCP Server: npx foo");
+    }
+
+    #[test]
+    fn parse_frontmatter_empty_value() {
+        let content = "---\nname:\n---\nBody";
+        let (fm, _body) = parse_frontmatter(content);
+        assert_eq!(fm.get("name").unwrap(), "");
+    }
+
+    #[test]
+    fn parse_frontmatter_unclosed() {
+        let content = "---\nname: test\nno closing delimiter";
+        let (fm, body) = parse_frontmatter(content);
+        assert!(fm.is_empty());
+        assert_eq!(body, content);
     }
 }

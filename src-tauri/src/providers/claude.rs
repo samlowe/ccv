@@ -1,5 +1,4 @@
 use super::*;
-use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -399,44 +398,6 @@ impl Provider for ClaudeProvider {
 
 // --- Helper functions ---
 
-fn safe_truncate(s: &str, max_bytes: usize) -> &str {
-    if s.len() <= max_bytes {
-        return s;
-    }
-    let mut end = max_bytes;
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    &s[..end]
-}
-
-fn parse_frontmatter(content: &str) -> (HashMap<String, String>, String) {
-    let mut frontmatter = HashMap::new();
-
-    if !content.starts_with("---") {
-        return (frontmatter, content.to_string());
-    }
-
-    let rest = &content[3..];
-    if let Some(end_idx) = rest.find("\n---") {
-        let fm_str = &rest[..end_idx];
-        let body = &rest[end_idx + 4..];
-
-        for line in fm_str.lines() {
-            let line = line.trim();
-            if let Some(colon_idx) = line.find(':') {
-                let key = line[..colon_idx].trim().to_string();
-                let value = line[colon_idx + 1..].trim().to_string();
-                frontmatter.insert(key, value);
-            }
-        }
-
-        return (frontmatter, body.trim_start().to_string());
-    }
-
-    (frontmatter, content.to_string())
-}
-
 fn parse_claude_session_summary(
     path: &Path,
 ) -> Result<(Option<String>, Option<String>, usize), Box<dyn std::error::Error>> {
@@ -676,4 +637,311 @@ fn load_claude_session(
     }
 
     Ok(messages)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn write_jsonl_file(lines: &[&str]) -> tempfile::NamedTempFile {
+        let mut f = tempfile::NamedTempFile::with_suffix(".jsonl").unwrap();
+        for line in lines {
+            writeln!(f, "{}", line).unwrap();
+        }
+        f.flush().unwrap();
+        f
+    }
+
+    // --- Session summary ---
+
+    #[test]
+    fn summary_basic() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "user", "timestamp": "2026-01-01T00:00:00Z", "message": {"role": "user", "content": "Hello Claude"}}"#,
+            r#"{"type": "assistant", "timestamp": "2026-01-01T00:00:01Z", "message": {"role": "assistant", "content": "Hi!"}}"#,
+        ]);
+        let (first_msg, ts, count) = parse_claude_session_summary(f.path()).unwrap();
+        assert_eq!(first_msg.unwrap(), "Hello Claude");
+        assert_eq!(ts.unwrap(), "2026-01-01T00:00:00Z");
+        assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn summary_content_array() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "user", "timestamp": "2026-01-01T00:00:00Z", "message": {"role": "user", "content": [{"type": "text", "text": "part one"}, {"type": "text", "text": "part two"}]}}"#,
+        ]);
+        let (first_msg, _, count) = parse_claude_session_summary(f.path()).unwrap();
+        assert_eq!(first_msg.unwrap(), "part one part two");
+        assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn summary_skips_non_message_types() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "system", "timestamp": "2026-01-01T00:00:00Z"}"#,
+            r#"{"type": "user", "timestamp": "2026-01-01T00:00:01Z", "message": {"role": "user", "content": "Hello"}}"#,
+        ]);
+        let (first_msg, ts, count) = parse_claude_session_summary(f.path()).unwrap();
+        assert_eq!(first_msg.unwrap(), "Hello");
+        assert_eq!(ts.unwrap(), "2026-01-01T00:00:00Z"); // timestamp from first line
+        assert_eq!(count, 1); // only user message counted
+    }
+
+    #[test]
+    fn summary_empty_file() {
+        let f = write_jsonl_file(&[]);
+        let (first_msg, ts, count) = parse_claude_session_summary(f.path()).unwrap();
+        assert!(first_msg.is_none());
+        assert!(ts.is_none());
+        assert_eq!(count, 0);
+    }
+
+    // --- Session loading ---
+
+    #[test]
+    fn load_text_messages() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "user", "timestamp": "2026-01-01T00:00:00Z", "message": {"role": "user", "content": "Hello"}}"#,
+            r#"{"type": "assistant", "timestamp": "2026-01-01T00:00:01Z", "message": {"role": "assistant", "content": "Hi there!"}}"#,
+        ]);
+        let messages = load_claude_session(f.path()).unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].role, "user");
+        assert_eq!(messages[0].content, "Hello");
+        assert_eq!(messages[0].message_type, "text");
+        assert_eq!(messages[0].timestamp.as_deref(), Some("2026-01-01T00:00:00Z"));
+        assert_eq!(messages[1].role, "assistant");
+        assert_eq!(messages[1].content, "Hi there!");
+    }
+
+    #[test]
+    fn load_tool_use_and_result() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "assistant", "timestamp": "2026-01-01T00:00:00Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "Let me check."}, {"type": "tool_use", "name": "Read", "input": {"path": "test.rs"}}, {"type": "tool_result", "content": "file contents"}]}}"#,
+        ]);
+        let messages = load_claude_session(f.path()).unwrap();
+        // Should produce: text, tool_result, then tool_use
+        assert_eq!(messages.len(), 3);
+
+        // tool_result comes first (inline in content array processing)
+        assert_eq!(messages[0].message_type, "tool_result");
+        assert_eq!(messages[0].tool_result.as_deref(), Some("file contents"));
+
+        // Then text
+        assert_eq!(messages[1].message_type, "text");
+        assert_eq!(messages[1].content, "Let me check.");
+
+        // Then tool_use
+        assert_eq!(messages[2].message_type, "tool_use");
+        let tu = messages[2].tool_use.as_ref().unwrap();
+        assert_eq!(tu.name, "Read");
+        assert!(tu.input_preview.contains("test.rs"));
+    }
+
+    #[test]
+    fn load_skips_sidechain() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "user", "timestamp": "2026-01-01T00:00:00Z", "message": {"role": "user", "content": "Hello"}}"#,
+            r#"{"type": "assistant", "timestamp": "2026-01-01T00:00:01Z", "isSidechain": true, "message": {"role": "assistant", "content": "subagent work"}}"#,
+            r#"{"type": "assistant", "timestamp": "2026-01-01T00:00:02Z", "message": {"role": "assistant", "content": "Main response"}}"#,
+        ]);
+        let messages = load_claude_session(f.path()).unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].content, "Hello");
+        assert_eq!(messages[1].content, "Main response");
+    }
+
+    #[test]
+    fn load_skips_non_message_types() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "system", "message": {"content": "system stuff"}}"#,
+            r#"{"type": "user", "message": {"role": "user", "content": "Hello"}}"#,
+        ]);
+        let messages = load_claude_session(f.path()).unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].content, "Hello");
+    }
+
+    #[test]
+    fn load_empty_session() {
+        let f = write_jsonl_file(&[]);
+        let messages = load_claude_session(f.path()).unwrap();
+        assert!(messages.is_empty());
+    }
+
+    // --- Skills ---
+
+    #[test]
+    fn list_skills_skill_md() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill_dir = dir.path().join("skills").join("my-skill");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        std::fs::write(
+            skill_dir.join("SKILL.md"),
+            "---\nname: my-skill\ndescription: \"Test skill\"\n---\n\n# My Skill\n",
+        )
+        .unwrap();
+
+        let provider = ClaudeProvider::new(dir.path().to_path_buf());
+        let skills = provider.list_skills().unwrap();
+        assert_eq!(skills.len(), 1);
+        assert_eq!(skills[0].name, "my-skill");
+        assert_eq!(skills[0].description.as_deref(), Some("Test skill"));
+    }
+
+    #[test]
+    fn list_skills_loose_md() {
+        let dir = tempfile::tempdir().unwrap();
+        let skills_dir = dir.path().join("skills");
+        std::fs::create_dir_all(&skills_dir).unwrap();
+        std::fs::write(
+            skills_dir.join("refactor.md"),
+            "---\nname: refactor\ndescription: Refactoring helper\n---\n\nContent\n",
+        )
+        .unwrap();
+
+        let provider = ClaudeProvider::new(dir.path().to_path_buf());
+        let skills = provider.list_skills().unwrap();
+        assert_eq!(skills.len(), 1);
+        assert_eq!(skills[0].name, "refactor");
+    }
+
+    #[test]
+    fn list_skills_name_from_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill_dir = dir.path().join("skills").join("auto-named");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        std::fs::write(skill_dir.join("SKILL.md"), "---\n---\n\nNo name in frontmatter\n")
+            .unwrap();
+
+        let provider = ClaudeProvider::new(dir.path().to_path_buf());
+        let skills = provider.list_skills().unwrap();
+        assert_eq!(skills.len(), 1);
+        assert_eq!(skills[0].name, "auto-named");
+    }
+
+    #[test]
+    fn list_skills_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let provider = ClaudeProvider::new(dir.path().to_path_buf());
+        let skills = provider.list_skills().unwrap();
+        assert!(skills.is_empty());
+    }
+
+    // --- Plans ---
+
+    #[test]
+    fn list_plans_basic() {
+        let dir = tempfile::tempdir().unwrap();
+        let plans_dir = dir.path().join("plans");
+        std::fs::create_dir_all(&plans_dir).unwrap();
+        std::fs::write(plans_dir.join("migration.md"), "# Migration Plan\n\nSteps here.")
+            .unwrap();
+
+        let provider = ClaudeProvider::new(dir.path().to_path_buf());
+        let plans = provider.list_plans().unwrap();
+        assert_eq!(plans.len(), 1);
+        assert_eq!(plans[0].name, "migration");
+        assert!(plans[0].content.contains("Migration Plan"));
+        assert!(plans[0].modified.is_some());
+    }
+
+    // --- Hooks ---
+
+    #[test]
+    fn list_hooks_from_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("settings.json"),
+            r#"{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "echo check"}]}]}}"#,
+        )
+        .unwrap();
+
+        let provider = ClaudeProvider::new(dir.path().to_path_buf());
+        let hooks = provider.list_hooks().unwrap();
+        assert_eq!(hooks.len(), 1);
+        assert_eq!(hooks[0].event, "PreToolUse");
+        assert_eq!(hooks[0].matcher, "Bash");
+        assert_eq!(hooks[0].command, "echo check");
+    }
+
+    // --- Commands ---
+
+    #[test]
+    fn list_commands_basic() {
+        let dir = tempfile::tempdir().unwrap();
+        let commands_dir = dir.path().join("commands");
+        std::fs::create_dir_all(&commands_dir).unwrap();
+        std::fs::write(commands_dir.join("deploy.md"), "# Deploy\n\nDeploy the app.")
+            .unwrap();
+
+        let provider = ClaudeProvider::new(dir.path().to_path_buf());
+        let commands = provider.list_commands().unwrap();
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0].name, "deploy");
+        assert_eq!(commands[0].description.as_deref(), Some("Deploy"));
+    }
+
+    // --- Instructions ---
+
+    #[test]
+    fn list_instructions_claude_md() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("CLAUDE.md"), "Always use Rust.\n").unwrap();
+
+        let provider = ClaudeProvider::new(dir.path().to_path_buf());
+        let instructions = provider.list_instructions().unwrap();
+        assert_eq!(instructions.len(), 1);
+        assert_eq!(instructions[0].name, "CLAUDE.md");
+        assert!(instructions[0].content.contains("Always use Rust"));
+    }
+
+    #[test]
+    fn list_instructions_no_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let provider = ClaudeProvider::new(dir.path().to_path_buf());
+        let instructions = provider.list_instructions().unwrap();
+        assert!(instructions.is_empty());
+    }
+
+    // --- Info ---
+
+    #[test]
+    fn info_detects_capabilities() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("projects")).unwrap();
+        std::fs::create_dir_all(dir.path().join("skills")).unwrap();
+        std::fs::create_dir_all(dir.path().join("plans")).unwrap();
+        std::fs::create_dir_all(dir.path().join("commands")).unwrap();
+        std::fs::write(
+            dir.path().join("settings.json"),
+            r#"{"hooks": {"PreToolUse": []}}"#,
+        )
+        .unwrap();
+
+        let provider = ClaudeProvider::new(dir.path().to_path_buf());
+        let info = provider.info();
+        assert!(info.capabilities.has_sessions);
+        assert!(info.capabilities.has_skills);
+        assert!(info.capabilities.has_plans);
+        assert!(info.capabilities.has_commands);
+        assert!(info.capabilities.has_config);
+        assert!(info.capabilities.has_hooks);
+        assert!(info.capabilities.has_instructions); // always true
+    }
+
+    #[test]
+    fn info_empty_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let provider = ClaudeProvider::new(dir.path().to_path_buf());
+        let info = provider.info();
+        assert!(!info.capabilities.has_sessions);
+        assert!(!info.capabilities.has_skills);
+        assert!(!info.capabilities.has_plans);
+        assert!(!info.capabilities.has_commands);
+        assert!(!info.capabilities.has_config);
+        assert!(!info.capabilities.has_hooks);
+    }
 }
