@@ -4,6 +4,7 @@ import type {
   SessionEntry,
   SessionMessage,
   InstructionEntry,
+  ContentSearchResult,
   SkillEntry,
   PlanEntry,
   HookConfig,
@@ -29,6 +30,13 @@ export async function loadSession(providerId: string, path: string): Promise<Ses
 
 export async function listInstructions(providerId: string): Promise<InstructionEntry[]> {
   return invoke<InstructionEntry[]>("list_instructions", { providerId });
+}
+
+export async function searchSessions(
+  providerId: string,
+  query: string
+): Promise<ContentSearchResult[]> {
+  return invoke<ContentSearchResult[]>("search_sessions", { providerId, query });
 }
 
 export async function listSkills(providerId: string): Promise<SkillEntry[]> {

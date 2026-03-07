@@ -1,5 +1,4 @@
 use super::*;
-use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
@@ -60,6 +59,7 @@ impl Provider for CursorProvider {
                 has_hooks: false,
                 has_commands,
                 has_rules: false,
+                has_session_search: false,
             },
         }
     }
@@ -225,7 +225,7 @@ impl Provider for CursorProvider {
                     }
 
                     let content = fs::read_to_string(path).unwrap_or_default();
-                    let (frontmatter, _body) = parse_mdc_frontmatter(&content);
+                    let (frontmatter, _body) = parse_frontmatter(&content);
 
                     let name = path
                         .file_stem()
@@ -365,44 +365,6 @@ impl Provider for CursorProvider {
 }
 
 // --- Cursor-specific helpers ---
-
-fn safe_truncate(s: &str, max_bytes: usize) -> &str {
-    if s.len() <= max_bytes {
-        return s;
-    }
-    let mut end = max_bytes;
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    &s[..end]
-}
-
-fn parse_mdc_frontmatter(content: &str) -> (HashMap<String, String>, String) {
-    let mut frontmatter = HashMap::new();
-
-    if !content.starts_with("---") {
-        return (frontmatter, content.to_string());
-    }
-
-    let rest = &content[3..];
-    if let Some(end_idx) = rest.find("\n---") {
-        let fm_str = &rest[..end_idx];
-        let body = &rest[end_idx + 4..];
-
-        for line in fm_str.lines() {
-            let line = line.trim();
-            if let Some(colon_idx) = line.find(':') {
-                let key = line[..colon_idx].trim().to_string();
-                let value = line[colon_idx + 1..].trim().to_string();
-                frontmatter.insert(key, value);
-            }
-        }
-
-        return (frontmatter, body.trim_start().to_string());
-    }
-
-    (frontmatter, content.to_string())
-}
 
 fn read_workspace_project_name(workspace_path: &Path) -> String {
     let workspace_json = workspace_path.join("workspace.json");
@@ -957,4 +919,336 @@ fn load_agent_transcript(
     }
 
     Ok(messages)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // --- extract_cursor_message_text ---
+
+    #[test]
+    fn extract_text_from_text_field() {
+        let msg: serde_json::Value =
+            serde_json::from_str(r#"{"text": "hello there"}"#).unwrap();
+        assert_eq!(extract_cursor_message_text(&msg).unwrap(), "hello there");
+    }
+
+    #[test]
+    fn extract_text_from_content_string() {
+        let msg: serde_json::Value =
+            serde_json::from_str(r#"{"content": "some content"}"#).unwrap();
+        assert_eq!(extract_cursor_message_text(&msg).unwrap(), "some content");
+    }
+
+    #[test]
+    fn extract_text_from_content_array() {
+        let msg: serde_json::Value = serde_json::from_str(
+            r#"{"content": [{"type": "text", "text": "a"}, {"type": "text", "text": "b"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(extract_cursor_message_text(&msg).unwrap(), "a b");
+    }
+
+    #[test]
+    fn extract_text_skips_non_text_items() {
+        let msg: serde_json::Value = serde_json::from_str(
+            r#"{"content": [{"type": "image", "url": "x"}, {"type": "text", "text": "only this"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(extract_cursor_message_text(&msg).unwrap(), "only this");
+    }
+
+    #[test]
+    fn extract_text_empty() {
+        let msg: serde_json::Value = serde_json::from_str(r#"{"text": ""}"#).unwrap();
+        assert!(extract_cursor_message_text(&msg).is_none());
+    }
+
+    #[test]
+    fn extract_text_prefers_text_over_content() {
+        let msg: serde_json::Value =
+            serde_json::from_str(r#"{"text": "from text", "content": "from content"}"#).unwrap();
+        assert_eq!(extract_cursor_message_text(&msg).unwrap(), "from text");
+    }
+
+    // --- count_cursor_composer_messages ---
+
+    #[test]
+    fn composer_messages_object_format() {
+        let data: serde_json::Value = serde_json::from_str(r#"{
+            "chat1": {
+                "messages": [
+                    {"role": "user", "text": "Hello"},
+                    {"role": "assistant", "text": "Hi"}
+                ]
+            }
+        }"#)
+        .unwrap();
+        let (count, first) = count_cursor_composer_messages(&data);
+        assert_eq!(count, 2);
+        assert_eq!(first.unwrap(), "Hello");
+    }
+
+    #[test]
+    fn composer_messages_array_format() {
+        let data: serde_json::Value = serde_json::from_str(r#"[
+            {
+                "messages": [
+                    {"role": "user", "text": "What is Rust?"},
+                    {"role": "assistant", "text": "A language."}
+                ]
+            }
+        ]"#)
+        .unwrap();
+        let (count, first) = count_cursor_composer_messages(&data);
+        assert_eq!(count, 2);
+        assert_eq!(first.unwrap(), "What is Rust?");
+    }
+
+    #[test]
+    fn composer_messages_conversation_field() {
+        let data: serde_json::Value = serde_json::from_str(r#"{
+            "chat1": {
+                "conversation": [
+                    {"role": "human", "text": "Hey"},
+                    {"role": "assistant", "text": "Hello"}
+                ]
+            }
+        }"#)
+        .unwrap();
+        let (count, first) = count_cursor_composer_messages(&data);
+        assert_eq!(count, 2);
+        assert_eq!(first.unwrap(), "Hey");
+    }
+
+    #[test]
+    fn composer_messages_empty() {
+        let data: serde_json::Value = serde_json::from_str(r#"{}"#).unwrap();
+        let (count, first) = count_cursor_composer_messages(&data);
+        assert_eq!(count, 0);
+        assert!(first.is_none());
+    }
+
+    // --- count_cursor_legacy_messages ---
+
+    #[test]
+    fn legacy_messages_basic() {
+        let data: serde_json::Value = serde_json::from_str(r#"{
+            "tabs": [
+                {
+                    "bubbles": [
+                        {"type": "user", "text": "Fix this bug"},
+                        {"type": "ai", "text": "Sure, here's the fix"}
+                    ]
+                }
+            ]
+        }"#)
+        .unwrap();
+        let (count, first) = count_cursor_legacy_messages(&data);
+        assert_eq!(count, 2);
+        assert_eq!(first.unwrap(), "Fix this bug");
+    }
+
+    #[test]
+    fn legacy_messages_multiple_tabs() {
+        let data: serde_json::Value = serde_json::from_str(r#"{
+            "tabs": [
+                {"bubbles": [{"type": "user", "text": "Tab 1"}]},
+                {"bubbles": [{"type": "user", "text": "Tab 2"}]}
+            ]
+        }"#)
+        .unwrap();
+        let (count, first) = count_cursor_legacy_messages(&data);
+        assert_eq!(count, 2);
+        assert_eq!(first.unwrap(), "Tab 1");
+    }
+
+    #[test]
+    fn legacy_messages_empty() {
+        let data: serde_json::Value = serde_json::from_str(r#"{"tabs": []}"#).unwrap();
+        let (count, first) = count_cursor_legacy_messages(&data);
+        assert_eq!(count, 0);
+        assert!(first.is_none());
+    }
+
+    // --- extract_cursor_composer_session_messages ---
+
+    #[test]
+    fn composer_session_text_and_tool_calls() {
+        let data: serde_json::Value = serde_json::from_str(r#"{
+            "chat1": {
+                "messages": [
+                    {"role": "user", "text": "Read the file"},
+                    {"role": "assistant", "text": "Sure", "tool_calls": [
+                        {"function": {"name": "read_file", "arguments": "{\"path\": \"a.rs\"}"}}
+                    ]}
+                ]
+            }
+        }"#)
+        .unwrap();
+        let mut messages = Vec::new();
+        extract_cursor_composer_session_messages(&data, &mut messages);
+        assert_eq!(messages.len(), 3);
+        assert_eq!(messages[0].role, "user");
+        assert_eq!(messages[0].content, "Read the file");
+        assert_eq!(messages[1].role, "assistant");
+        assert_eq!(messages[1].content, "Sure");
+        assert_eq!(messages[2].message_type, "tool_use");
+        assert_eq!(messages[2].tool_use.as_ref().unwrap().name, "read_file");
+    }
+
+    // --- extract_cursor_legacy_session_messages ---
+
+    #[test]
+    fn legacy_session_messages() {
+        let data: serde_json::Value = serde_json::from_str(r#"{
+            "tabs": [{
+                "bubbles": [
+                    {"type": "user", "text": "Hello"},
+                    {"type": "ai", "text": "Hi!"},
+                    {"type": "assistant", "text": "Also hi"}
+                ]
+            }]
+        }"#)
+        .unwrap();
+        let mut messages = Vec::new();
+        extract_cursor_legacy_session_messages(&data, &mut messages);
+        assert_eq!(messages.len(), 3);
+        assert_eq!(messages[0].role, "user");
+        assert_eq!(messages[1].role, "assistant");
+        assert_eq!(messages[2].role, "assistant");
+    }
+
+    // --- read_workspace_project_name ---
+
+    #[test]
+    fn workspace_name_from_json() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("workspace.json"),
+            r#"{"folder": "file:///home/user/my-project"}"#,
+        )
+        .unwrap();
+        assert_eq!(read_workspace_project_name(dir.path()), "my-project");
+    }
+
+    #[test]
+    fn workspace_name_no_json() {
+        let dir = tempfile::tempdir().unwrap();
+        let name = read_workspace_project_name(dir.path());
+        // Falls back to directory name
+        assert!(!name.is_empty());
+    }
+
+    // --- Agent transcript summary ---
+
+    #[test]
+    fn transcript_summary_xml_tags() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("transcript.txt");
+        std::fs::write(
+            &path,
+            "<user_query>Fix the bug</user_query>\n<cursor_commands>edit file</cursor_commands>\n",
+        )
+        .unwrap();
+        let summary = parse_agent_transcript_summary(&path);
+        assert_eq!(summary.message_count, 2);
+        assert_eq!(summary.first_message.unwrap(), "Fix the bug");
+    }
+
+    #[test]
+    fn transcript_summary_skips_system_reminder() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("transcript.txt");
+        std::fs::write(
+            &path,
+            "<system_reminder>ignore this</system_reminder>\n<user_query>Real question</user_query>\n",
+        )
+        .unwrap();
+        let summary = parse_agent_transcript_summary(&path);
+        // system_reminder doesn't count, only user_query
+        assert_eq!(summary.message_count, 1);
+        assert_eq!(summary.first_message.unwrap(), "Real question");
+    }
+
+    #[test]
+    fn transcript_summary_paragraph_fallback() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("transcript.txt");
+        std::fs::write(&path, "First paragraph\n\nSecond paragraph\n\nThird\n").unwrap();
+        let summary = parse_agent_transcript_summary(&path);
+        assert_eq!(summary.message_count, 3);
+        assert_eq!(summary.first_message.unwrap(), "First paragraph");
+    }
+
+    // --- Agent transcript loading ---
+
+    #[test]
+    fn load_transcript_xml() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("transcript.txt");
+        std::fs::write(
+            &path,
+            "<user_query>What is 2+2?</user_query>\n<antml_response>4</antml_response>\n",
+        )
+        .unwrap();
+        let messages = load_agent_transcript(&path).unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].role, "user");
+        assert_eq!(messages[0].content, "What is 2+2?");
+        assert_eq!(messages[1].role, "assistant");
+        assert_eq!(messages[1].content, "4");
+    }
+
+    #[test]
+    fn load_transcript_cursor_commands() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("transcript.txt");
+        std::fs::write(
+            &path,
+            "<cursor_commands>run tests</cursor_commands>\n",
+        )
+        .unwrap();
+        let messages = load_agent_transcript(&path).unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].message_type, "tool_use");
+        assert_eq!(messages[0].tool_use.as_ref().unwrap().name, "cursor_commands");
+        assert_eq!(messages[0].tool_use.as_ref().unwrap().input_preview, "run tests");
+    }
+
+    #[test]
+    fn load_transcript_skips_system_reminder() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("transcript.txt");
+        std::fs::write(
+            &path,
+            "<system_reminder>skip me</system_reminder>\n<user_query>Hello</user_query>\n",
+        )
+        .unwrap();
+        let messages = load_agent_transcript(&path).unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].role, "user");
+        assert_eq!(messages[0].content, "Hello");
+    }
+
+    #[test]
+    fn load_transcript_plain_text_fallback() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("transcript.txt");
+        std::fs::write(&path, "Just plain text, no tags.").unwrap();
+        let messages = load_agent_transcript(&path).unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].role, "assistant");
+        assert_eq!(messages[0].content, "Just plain text, no tags.");
+    }
+
+    #[test]
+    fn load_transcript_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("transcript.txt");
+        std::fs::write(&path, "").unwrap();
+        let messages = load_agent_transcript(&path).unwrap();
+        assert!(messages.is_empty());
+    }
 }

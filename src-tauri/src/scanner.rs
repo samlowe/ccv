@@ -90,6 +90,13 @@ pub struct CommandEntry {
     pub description: Option<String>,
 }
 
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ContentSearchResult {
+    pub session_id: String,
+    pub match_count: usize,
+    pub snippet: Option<String>,
+}
+
 pub fn scan_claude_folder(path: &Path) -> Result<ClaudeFolder, Box<dyn std::error::Error>> {
     let claude_path = path.to_path_buf();
 
@@ -710,4 +717,191 @@ pub fn list_commands(
 
     commands.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(commands)
+}
+
+pub fn search_sessions(
+    claude_path: &Path,
+    query: &str,
+) -> Result<Vec<ContentSearchResult>, Box<dyn std::error::Error>> {
+    let projects_dir = claude_path.join("projects");
+    let mut results = Vec::new();
+    let query_lower = query.to_lowercase();
+
+    if !projects_dir.exists() || query_lower.is_empty() {
+        return Ok(results);
+    }
+
+    for project_entry in fs::read_dir(&projects_dir)? {
+        let project_entry = project_entry?;
+        let project_path = project_entry.path();
+
+        if !project_path.is_dir() {
+            continue;
+        }
+
+        for file_entry in fs::read_dir(&project_path)? {
+            let file_entry = file_entry?;
+            let file_path = file_entry.path();
+
+            if file_path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+                continue;
+            }
+
+            let session_id = file_path
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
+
+            if let Some(hit) = search_session_file(&file_path, &session_id, &query_lower) {
+                results.push(hit);
+            }
+        }
+    }
+
+    // Sort by match count descending (most relevant first)
+    results.sort_by(|a, b| b.match_count.cmp(&a.match_count));
+    Ok(results)
+}
+
+fn search_session_file(
+    path: &Path,
+    session_id: &str,
+    query_lower: &str,
+) -> Option<ContentSearchResult> {
+    let file = fs::File::open(path).ok()?;
+    let reader = BufReader::new(file);
+    let mut match_count: usize = 0;
+    let mut first_snippet: Option<String> = None;
+
+    for line in reader.lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(_) => continue,
+        };
+
+        if line.trim().is_empty() {
+            continue;
+        }
+
+        let value: serde_json::Value = match serde_json::from_str(&line) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+
+        let msg_type = value.get("type").and_then(|t| t.as_str()).unwrap_or("");
+        if msg_type != "user" && msg_type != "assistant" {
+            continue;
+        }
+
+        // Search through message content
+        if let Some(msg) = value.get("message") {
+            if let Some(content) = msg.get("content") {
+                let texts = extract_searchable_text(content);
+                for text in &texts {
+                    let text_lower = text.to_lowercase();
+                    let count = text_lower.matches(query_lower).count();
+                    if count > 0 {
+                        match_count += count;
+                        if first_snippet.is_none() {
+                            first_snippet = Some(build_snippet(text, query_lower));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if match_count > 0 {
+        Some(ContentSearchResult {
+            session_id: session_id.to_string(),
+            match_count,
+            snippet: first_snippet,
+        })
+    } else {
+        None
+    }
+}
+
+/// Extract all searchable text strings from a message content value.
+fn extract_searchable_text(content: &serde_json::Value) -> Vec<String> {
+    let mut texts = Vec::new();
+
+    if let Some(s) = content.as_str() {
+        texts.push(s.to_string());
+    } else if let Some(arr) = content.as_array() {
+        for item in arr {
+            let item_type = item.get("type").and_then(|t| t.as_str()).unwrap_or("");
+            match item_type {
+                "text" => {
+                    if let Some(t) = item.get("text").and_then(|t| t.as_str()) {
+                        texts.push(t.to_string());
+                    }
+                }
+                "tool_use" => {
+                    if let Some(name) = item.get("name").and_then(|n| n.as_str()) {
+                        texts.push(name.to_string());
+                    }
+                    if let Some(input) = item.get("input") {
+                        if let Ok(s) = serde_json::to_string(input) {
+                            texts.push(s);
+                        }
+                    }
+                }
+                "tool_result" => {
+                    if let Some(c) = item.get("content").and_then(|c| c.as_str()) {
+                        texts.push(c.to_string());
+                    } else if let Some(arr) = item.get("content").and_then(|c| c.as_array()) {
+                        for i in arr {
+                            if let Some(t) = i.get("text").and_then(|t| t.as_str()) {
+                                texts.push(t.to_string());
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    texts
+}
+
+/// Build a snippet around the first occurrence of the query in the text.
+fn build_snippet(text: &str, query_lower: &str) -> String {
+    let text_lower = text.to_lowercase();
+    if let Some(pos) = text_lower.find(query_lower) {
+        let context_chars = 60;
+        let start = if pos > context_chars {
+            // Find a safe char boundary
+            let mut s = pos - context_chars;
+            while s > 0 && !text.is_char_boundary(s) {
+                s -= 1;
+            }
+            s
+        } else {
+            0
+        };
+        let end = {
+            let mut e = (pos + query_lower.len() + context_chars).min(text.len());
+            while e < text.len() && !text.is_char_boundary(e) {
+                e += 1;
+            }
+            e
+        };
+
+        let mut snippet = String::new();
+        if start > 0 {
+            snippet.push_str("...");
+        }
+        snippet.push_str(&text[start..end]);
+        if end < text.len() {
+            snippet.push_str("...");
+        }
+        // Collapse whitespace for cleaner display
+        snippet = snippet.split_whitespace().collect::<Vec<_>>().join(" ");
+        snippet
+    } else {
+        safe_truncate(text, 120).to_string()
+    }
 }
