@@ -1,4 +1,11 @@
-import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
 import type { ProviderId, ProviderInfo } from "../types";
 
 interface Props {
@@ -15,6 +22,8 @@ function providerLabel(id: ProviderId): string {
       return "Codex CLI";
     case "cursor":
       return "Cursor";
+    case "gemini":
+      return "Gemini CLI";
     case "opencode":
       return "OpenCode";
     default:
@@ -33,20 +42,19 @@ export function ProviderSelector({ providers, selectedId, onSelect }: Props) {
 
   return (
     <div className="flex items-center gap-1.5">
-      {providers.map((p) => (
-        <button
-          key={p.id}
-          onClick={() => onSelect(p.id)}
-          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors ${
-            selectedId === p.id
-              ? "bg-primary text-primary-foreground"
-              : "bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-          }`}
-          title={displayPath(p.home_path)}
-        >
-          {providerLabel(p.id)}
-        </button>
-      ))}
+      <label className="text-sm text-muted-foreground pr-1">Provider</label>
+      <Select value={selectedId ?? undefined} onValueChange={(v) => onSelect(v as ProviderId)}>
+        <SelectTrigger size="sm" className="min-w-[140px]">
+          <SelectValue placeholder="Select provider" />
+        </SelectTrigger>
+        <SelectContent>
+          {providers.map((p) => (
+            <SelectItem key={p.id} value={p.id} title={displayPath(p.home_path)}>
+              {providerLabel(p.id)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }

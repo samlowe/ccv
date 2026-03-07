@@ -1,6 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import "@testing-library/jest-dom/vitest";
+import React from "react";
+
 import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+
 import App from "../../App";
 
 const mockInvoke = vi.fn();
@@ -76,10 +79,6 @@ describe("Provider state management", () => {
     await waitFor(() => {
       expect(screen.getByText("Claude Code")).toBeInTheDocument();
     });
-
-    // Claude Code button should be active (has primary styling)
-    const claudeButton = screen.getByText("Claude Code");
-    expect(claudeButton.className).toContain("bg-primary");
   });
 
   it("shows error and clears provider when scan fails", async () => {
@@ -97,9 +96,7 @@ describe("Provider state management", () => {
 
     // No tab content should be rendered - list_sessions should not be called
     // because effectiveProviderId is null (activeProvider cleared on error)
-    const listSessionsCalls = mockInvoke.mock.calls.filter(
-      ([cmd]: [string]) => cmd === "list_sessions"
-    );
+    const listSessionsCalls = mockInvoke.mock.calls.filter((call) => call[0] === "list_sessions");
     expect(listSessionsCalls).toHaveLength(0);
   });
 
@@ -121,9 +118,7 @@ describe("Provider state management", () => {
     });
 
     // Verify that list_sessions was never called with empty string
-    const listSessionsCalls = mockInvoke.mock.calls.filter(
-      ([cmd]: [string]) => cmd === "list_sessions"
-    );
+    const listSessionsCalls = mockInvoke.mock.calls.filter((call) => call[0] === "list_sessions");
     for (const call of listSessionsCalls) {
       expect(call[1].providerId).not.toBe("");
     }
