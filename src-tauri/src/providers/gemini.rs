@@ -2,7 +2,6 @@ use super::*;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use walkdir::WalkDir;
 
 pub struct GeminiProvider {
     /// Path to ~/.gemini

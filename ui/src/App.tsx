@@ -42,31 +42,8 @@ export default function App() {
       .catch(() => {});
   }, []);
 
-  // Discover providers on startup
-  useEffect(() => {
-    async function init() {
-      try {
-        const discovered = await discoverProviders();
-        setProviders(discovered);
-
-        // Auto-select: use persisted provider if still available, otherwise first discovered
-        const match = selectedProviderId
-          ? discovered.find((p) => p.id === selectedProviderId)
-          : null;
-        const target = match ?? discovered[0];
-
-        if (target) {
-          selectProvider(target.id as ProviderId, discovered);
-        }
-      } catch (e) {
-        setError(String(e));
-      }
-    }
-    init();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
   const selectProvider = useCallback(
-    async (id: ProviderId, providerList?: ProviderInfo[]) => {
+    async (id: ProviderId) => {
       try {
         setError(null);
         const info = await scanProvider(id);
@@ -85,6 +62,29 @@ export default function App() {
     },
     [activeTab, setSelectedProviderId, setActiveTab]
   );
+
+  // Discover providers on startup
+  useEffect(() => {
+    async function init() {
+      try {
+        const discovered = await discoverProviders();
+        setProviders(discovered);
+
+        // Auto-select: use persisted provider if still available, otherwise first discovered
+        const match = selectedProviderId
+          ? discovered.find((p) => p.id === selectedProviderId)
+          : null;
+        const target = match ?? discovered[0];
+
+        if (target) {
+          selectProvider(target.id as ProviderId);
+        }
+      } catch (e) {
+        setError(String(e));
+      }
+    }
+    init();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     document.documentElement.setAttribute("data-markdown-theme", theme);
