@@ -341,13 +341,14 @@ impl Provider for CursorProvider {
                         .unwrap_or("unknown")
                         .to_string();
 
-                    let modified = fs::metadata(path)
-                        .ok()
-                        .and_then(|m| m.modified().ok())
-                        .map(|t| {
-                            let datetime: chrono::DateTime<chrono::Utc> = t.into();
-                            datetime.to_rfc3339()
-                        });
+                    let modified =
+                        fs::metadata(path)
+                            .ok()
+                            .and_then(|m| m.modified().ok())
+                            .map(|t| {
+                                let datetime: chrono::DateTime<chrono::Utc> = t.into();
+                                datetime.to_rfc3339()
+                            });
 
                     plans.push(PlanEntry {
                         name,
@@ -373,9 +374,7 @@ fn read_workspace_project_name(workspace_path: &Path) -> String {
             if let Ok(value) = serde_json::from_str::<serde_json::Value>(&content) {
                 // workspace.json typically has {"folder": "file:///path/to/project"}
                 if let Some(folder) = value.get("folder").and_then(|f| f.as_str()) {
-                    let path = folder
-                        .strip_prefix("file://")
-                        .unwrap_or(folder);
+                    let path = folder.strip_prefix("file://").unwrap_or(folder);
                     // Return just the last component as project name
                     return Path::new(path)
                         .file_name()
@@ -400,7 +399,9 @@ struct CursorChatSummary {
     message_count: usize,
 }
 
-fn get_cursor_chat_summary(vscdb_path: &Path) -> Result<CursorChatSummary, Box<dyn std::error::Error>> {
+fn get_cursor_chat_summary(
+    vscdb_path: &Path,
+) -> Result<CursorChatSummary, Box<dyn std::error::Error>> {
     let conn = rusqlite::Connection::open_with_flags(
         vscdb_path,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -435,7 +436,10 @@ fn get_cursor_chat_summary(vscdb_path: &Path) -> Result<CursorChatSummary, Box<d
     Ok(summary)
 }
 
-fn query_item_table(conn: &rusqlite::Connection, key: &str) -> Result<String, Box<dyn std::error::Error>> {
+fn query_item_table(
+    conn: &rusqlite::Connection,
+    key: &str,
+) -> Result<String, Box<dyn std::error::Error>> {
     let mut stmt = conn.prepare("SELECT value FROM ItemTable WHERE key = ?1")?;
     let value: String = stmt.query_row(rusqlite::params![key], |row| row.get(0))?;
     Ok(value)
@@ -811,9 +815,7 @@ fn parse_agent_transcript_summary(path: &Path) -> AgentTranscriptSummary {
     summary
 }
 
-fn load_agent_transcript(
-    path: &Path,
-) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
+fn load_agent_transcript(path: &Path) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
     let content = fs::read_to_string(path)?;
     let mut messages = Vec::new();
 
@@ -929,8 +931,7 @@ mod tests {
 
     #[test]
     fn extract_text_from_text_field() {
-        let msg: serde_json::Value =
-            serde_json::from_str(r#"{"text": "hello there"}"#).unwrap();
+        let msg: serde_json::Value = serde_json::from_str(r#"{"text": "hello there"}"#).unwrap();
         assert_eq!(extract_cursor_message_text(&msg).unwrap(), "hello there");
     }
 
@@ -976,14 +977,16 @@ mod tests {
 
     #[test]
     fn composer_messages_object_format() {
-        let data: serde_json::Value = serde_json::from_str(r#"{
+        let data: serde_json::Value = serde_json::from_str(
+            r#"{
             "chat1": {
                 "messages": [
                     {"role": "user", "text": "Hello"},
                     {"role": "assistant", "text": "Hi"}
                 ]
             }
-        }"#)
+        }"#,
+        )
         .unwrap();
         let (count, first) = count_cursor_composer_messages(&data);
         assert_eq!(count, 2);
@@ -992,14 +995,16 @@ mod tests {
 
     #[test]
     fn composer_messages_array_format() {
-        let data: serde_json::Value = serde_json::from_str(r#"[
+        let data: serde_json::Value = serde_json::from_str(
+            r#"[
             {
                 "messages": [
                     {"role": "user", "text": "What is Rust?"},
                     {"role": "assistant", "text": "A language."}
                 ]
             }
-        ]"#)
+        ]"#,
+        )
         .unwrap();
         let (count, first) = count_cursor_composer_messages(&data);
         assert_eq!(count, 2);
@@ -1008,14 +1013,16 @@ mod tests {
 
     #[test]
     fn composer_messages_conversation_field() {
-        let data: serde_json::Value = serde_json::from_str(r#"{
+        let data: serde_json::Value = serde_json::from_str(
+            r#"{
             "chat1": {
                 "conversation": [
                     {"role": "human", "text": "Hey"},
                     {"role": "assistant", "text": "Hello"}
                 ]
             }
-        }"#)
+        }"#,
+        )
         .unwrap();
         let (count, first) = count_cursor_composer_messages(&data);
         assert_eq!(count, 2);
@@ -1034,7 +1041,8 @@ mod tests {
 
     #[test]
     fn legacy_messages_basic() {
-        let data: serde_json::Value = serde_json::from_str(r#"{
+        let data: serde_json::Value = serde_json::from_str(
+            r#"{
             "tabs": [
                 {
                     "bubbles": [
@@ -1043,7 +1051,8 @@ mod tests {
                     ]
                 }
             ]
-        }"#)
+        }"#,
+        )
         .unwrap();
         let (count, first) = count_cursor_legacy_messages(&data);
         assert_eq!(count, 2);
@@ -1052,12 +1061,14 @@ mod tests {
 
     #[test]
     fn legacy_messages_multiple_tabs() {
-        let data: serde_json::Value = serde_json::from_str(r#"{
+        let data: serde_json::Value = serde_json::from_str(
+            r#"{
             "tabs": [
                 {"bubbles": [{"type": "user", "text": "Tab 1"}]},
                 {"bubbles": [{"type": "user", "text": "Tab 2"}]}
             ]
-        }"#)
+        }"#,
+        )
         .unwrap();
         let (count, first) = count_cursor_legacy_messages(&data);
         assert_eq!(count, 2);
@@ -1076,7 +1087,8 @@ mod tests {
 
     #[test]
     fn composer_session_text_and_tool_calls() {
-        let data: serde_json::Value = serde_json::from_str(r#"{
+        let data: serde_json::Value = serde_json::from_str(
+            r#"{
             "chat1": {
                 "messages": [
                     {"role": "user", "text": "Read the file"},
@@ -1085,7 +1097,8 @@ mod tests {
                     ]}
                 ]
             }
-        }"#)
+        }"#,
+        )
         .unwrap();
         let mut messages = Vec::new();
         extract_cursor_composer_session_messages(&data, &mut messages);
@@ -1102,7 +1115,8 @@ mod tests {
 
     #[test]
     fn legacy_session_messages() {
-        let data: serde_json::Value = serde_json::from_str(r#"{
+        let data: serde_json::Value = serde_json::from_str(
+            r#"{
             "tabs": [{
                 "bubbles": [
                     {"type": "user", "text": "Hello"},
@@ -1110,7 +1124,8 @@ mod tests {
                     {"type": "assistant", "text": "Also hi"}
                 ]
             }]
-        }"#)
+        }"#,
+        )
         .unwrap();
         let mut messages = Vec::new();
         extract_cursor_legacy_session_messages(&data, &mut messages);
@@ -1205,16 +1220,18 @@ mod tests {
     fn load_transcript_cursor_commands() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("transcript.txt");
-        std::fs::write(
-            &path,
-            "<cursor_commands>run tests</cursor_commands>\n",
-        )
-        .unwrap();
+        std::fs::write(&path, "<cursor_commands>run tests</cursor_commands>\n").unwrap();
         let messages = load_agent_transcript(&path).unwrap();
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0].message_type, "tool_use");
-        assert_eq!(messages[0].tool_use.as_ref().unwrap().name, "cursor_commands");
-        assert_eq!(messages[0].tool_use.as_ref().unwrap().input_preview, "run tests");
+        assert_eq!(
+            messages[0].tool_use.as_ref().unwrap().name,
+            "cursor_commands"
+        );
+        assert_eq!(
+            messages[0].tool_use.as_ref().unwrap().input_preview,
+            "run tests"
+        );
     }
 
     #[test]

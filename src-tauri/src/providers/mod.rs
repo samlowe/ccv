@@ -152,6 +152,15 @@ pub trait Provider: Send + Sync {
 
 // --- Shared helpers ---
 
+/// Truncate a string to `max` bytes and append `...` if truncated.
+pub(crate) fn truncate_string(s: &str, max: usize) -> String {
+    if s.len() > max {
+        format!("{}...", safe_truncate(s, max))
+    } else {
+        s.to_string()
+    }
+}
+
 /// Safely truncate a string at a character boundary.
 pub(crate) fn safe_truncate(s: &str, max_bytes: usize) -> &str {
     if s.len() <= max_bytes {

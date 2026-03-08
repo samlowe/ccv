@@ -496,12 +496,7 @@ fn parse_claude_session_summary(
                     };
 
                     if !text.is_empty() {
-                        let truncated = if text.len() > 200 {
-                            format!("{}...", safe_truncate(&text, 200))
-                        } else {
-                            text
-                        };
-                        first_user_message = Some(truncated);
+                        first_user_message = Some(truncate_string(&text, 200));
                     }
                 }
             }
@@ -515,9 +510,7 @@ fn parse_claude_session_summary(
     Ok((first_user_message, first_timestamp, message_count))
 }
 
-fn load_claude_session(
-    path: &Path,
-) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
+fn load_claude_session(path: &Path) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
     let file = fs::File::open(path)?;
     let reader = BufReader::new(file);
     let mut messages = Vec::new();
@@ -577,8 +570,7 @@ fn load_claude_session(
                     let mut tool_uses = Vec::new();
 
                     for item in arr {
-                        let item_type =
-                            item.get("type").and_then(|t| t.as_str()).unwrap_or("");
+                        let item_type = item.get("type").and_then(|t| t.as_str()).unwrap_or("");
 
                         match item_type {
                             "text" => {
@@ -595,17 +587,16 @@ fn load_claude_session(
                                     .unwrap_or("unknown")
                                     .to_string();
 
-                                let input_preview = if let Some(input) = item.get("input") {
-                                    let s = serde_json::to_string_pretty(input)
-                                        .unwrap_or_default();
-                                    if s.len() > 500 {
-                                        format!("{}...", safe_truncate(&s, 500))
-                                    } else {
-                                        s
-                                    }
-                                } else {
-                                    String::new()
-                                };
+                                let input_preview = item
+                                    .get("input")
+                                    .map(|input| {
+                                        truncate_string(
+                                            &serde_json::to_string_pretty(input)
+                                                .unwrap_or_default(),
+                                            500,
+                                        )
+                                    })
+                                    .unwrap_or_default();
 
                                 tool_uses.push(ToolUseInfo {
                                     name,
@@ -622,9 +613,7 @@ fn load_claude_session(
                                 {
                                     arr.iter()
                                         .filter_map(|i| {
-                                            i.get("text")
-                                                .and_then(|t| t.as_str())
-                                                .map(String::from)
+                                            i.get("text").and_then(|t| t.as_str()).map(String::from)
                                         })
                                         .collect::<Vec<_>>()
                                         .join("\n")
@@ -633,21 +622,13 @@ fn load_claude_session(
                                 };
 
                                 if !result_content.is_empty() {
-                                    let truncated = if result_content.len() > 1000 {
-                                        format!(
-                                            "{}...",
-                                            safe_truncate(&result_content, 1000)
-                                        )
-                                    } else {
-                                        result_content
-                                    };
                                     messages.push(SessionMessage {
                                         role: role.clone(),
                                         content: String::new(),
                                         timestamp: timestamp.clone(),
                                         message_type: "tool_result".to_string(),
                                         tool_use: None,
-                                        tool_result: Some(truncated),
+                                        tool_result: Some(truncate_string(&result_content, 1000)),
                                     });
                                 }
                             }
@@ -893,7 +874,10 @@ mod tests {
         assert_eq!(messages[0].role, "user");
         assert_eq!(messages[0].content, "Hello");
         assert_eq!(messages[0].message_type, "text");
-        assert_eq!(messages[0].timestamp.as_deref(), Some("2026-01-01T00:00:00Z"));
+        assert_eq!(
+            messages[0].timestamp.as_deref(),
+            Some("2026-01-01T00:00:00Z")
+        );
         assert_eq!(messages[1].role, "assistant");
         assert_eq!(messages[1].content, "Hi there!");
     }
@@ -995,8 +979,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let skill_dir = dir.path().join("skills").join("auto-named");
         std::fs::create_dir_all(&skill_dir).unwrap();
-        std::fs::write(skill_dir.join("SKILL.md"), "---\n---\n\nNo name in frontmatter\n")
-            .unwrap();
+        std::fs::write(
+            skill_dir.join("SKILL.md"),
+            "---\n---\n\nNo name in frontmatter\n",
+        )
+        .unwrap();
 
         let provider = ClaudeProvider::new(dir.path().to_path_buf());
         let skills = provider.list_skills().unwrap();
@@ -1019,8 +1006,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let plans_dir = dir.path().join("plans");
         std::fs::create_dir_all(&plans_dir).unwrap();
-        std::fs::write(plans_dir.join("migration.md"), "# Migration Plan\n\nSteps here.")
-            .unwrap();
+        std::fs::write(
+            plans_dir.join("migration.md"),
+            "# Migration Plan\n\nSteps here.",
+        )
+        .unwrap();
 
         let provider = ClaudeProvider::new(dir.path().to_path_buf());
         let plans = provider.list_plans().unwrap();
@@ -1056,8 +1046,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let commands_dir = dir.path().join("commands");
         std::fs::create_dir_all(&commands_dir).unwrap();
-        std::fs::write(commands_dir.join("deploy.md"), "# Deploy\n\nDeploy the app.")
-            .unwrap();
+        std::fs::write(
+            commands_dir.join("deploy.md"),
+            "# Deploy\n\nDeploy the app.",
+        )
+        .unwrap();
 
         let provider = ClaudeProvider::new(dir.path().to_path_buf());
         let commands = provider.list_commands().unwrap();

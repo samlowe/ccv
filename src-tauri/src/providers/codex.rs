@@ -73,10 +73,7 @@ impl Provider for CodexProvider {
                 continue;
             }
 
-            let filename = file_path
-                .file_name()
-                .and_then(|f| f.to_str())
-                .unwrap_or("");
+            let filename = file_path.file_name().and_then(|f| f.to_str()).unwrap_or("");
 
             if !filename.ends_with(".jsonl") {
                 continue;
@@ -368,7 +365,7 @@ fn parse_codex_session_summary(
                             if first_user_message.is_none() {
                                 if let Some(msg) = p.get("message").and_then(|m| m.as_str()) {
                                     if !msg.is_empty() {
-                                        first_user_message = Some(truncate_message(msg, 200));
+                                        first_user_message = Some(truncate_string(msg, 200));
                                     }
                                 }
                             }
@@ -389,7 +386,7 @@ fn parse_codex_session_summary(
                         if first_user_message.is_none() && role == "user" {
                             let text = extract_content_items_text(p);
                             if !text.is_empty() {
-                                first_user_message = Some(truncate_message(&text, 200));
+                                first_user_message = Some(truncate_string(&text, 200));
                             }
                         }
                     }
@@ -403,7 +400,7 @@ fn parse_codex_session_summary(
                     if first_user_message.is_none() && role == "user" {
                         let text = extract_content_items_text(&value);
                         if !text.is_empty() {
-                            first_user_message = Some(truncate_message(&text, 200));
+                            first_user_message = Some(truncate_string(&text, 200));
                         }
                     }
                 }
@@ -441,26 +438,16 @@ fn extract_content_items_text(item: &serde_json::Value) -> String {
     String::new()
 }
 
-fn truncate_message(s: &str, max: usize) -> String {
-    if s.len() > max {
-        format!("{}...", safe_truncate(s, max))
-    } else {
-        s.to_string()
-    }
-}
-
 fn truncate_preview(v: &serde_json::Value, max: usize) -> String {
     let s = if v.is_string() {
         v.as_str().unwrap_or("").to_string()
     } else {
         serde_json::to_string_pretty(v).unwrap_or_default()
     };
-    truncate_message(&s, max)
+    truncate_string(&s, max)
 }
 
-fn load_codex_session(
-    path: &Path,
-) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
+fn load_codex_session(path: &Path) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
     let file = fs::File::open(path)?;
     let reader = BufReader::new(file);
     let mut messages = Vec::new();
@@ -516,13 +503,18 @@ fn load_codex_session(
                             }
                         }
                         "exec_command_begin" => {
-                            let cmd = p.get("command")
+                            let cmd = p
+                                .get("command")
                                 .and_then(|c| c.as_array())
-                                .map(|arr| arr.iter()
-                                    .filter_map(|v| v.as_str())
-                                    .collect::<Vec<_>>()
-                                    .join(" "))
-                                .or_else(|| p.get("command").and_then(|c| c.as_str()).map(String::from))
+                                .map(|arr| {
+                                    arr.iter()
+                                        .filter_map(|v| v.as_str())
+                                        .collect::<Vec<_>>()
+                                        .join(" ")
+                                })
+                                .or_else(|| {
+                                    p.get("command").and_then(|c| c.as_str()).map(String::from)
+                                })
                                 .unwrap_or_else(|| "shell".to_string());
                             messages.push(SessionMessage {
                                 role: "assistant".to_string(),
@@ -531,16 +523,18 @@ fn load_codex_session(
                                 message_type: "tool_use".to_string(),
                                 tool_use: Some(ToolUseInfo {
                                     name: "shell".to_string(),
-                                    input_preview: truncate_message(&cmd, 500),
+                                    input_preview: truncate_string(&cmd, 500),
                                 }),
                                 tool_result: None,
                             });
                         }
                         "exec_command_end" => {
-                            let output = p.get("aggregated_output")
+                            let output = p
+                                .get("aggregated_output")
                                 .and_then(|o| o.as_str())
                                 .unwrap_or("");
-                            let exit_code = p.get("exit_code")
+                            let exit_code = p
+                                .get("exit_code")
                                 .and_then(|e| e.as_i64())
                                 .map(|c| format!(" (exit {})", c))
                                 .unwrap_or_default();
@@ -551,7 +545,7 @@ fn load_codex_session(
                                     timestamp: timestamp.clone(),
                                     message_type: "tool_result".to_string(),
                                     tool_use: None,
-                                    tool_result: Some(truncate_message(
+                                    tool_result: Some(truncate_string(
                                         &format!("{}{}", output, exit_code),
                                         2000,
                                     )),
@@ -567,7 +561,10 @@ fn load_codex_session(
                     let item_type = p.get("type").and_then(|t| t.as_str()).unwrap_or("");
                     match item_type {
                         "message" => {
-                            let role = p.get("role").and_then(|r| r.as_str()).unwrap_or("assistant");
+                            let role = p
+                                .get("role")
+                                .and_then(|r| r.as_str())
+                                .unwrap_or("assistant");
                             let text = extract_content_items_text(p);
                             if !text.is_empty() {
                                 messages.push(SessionMessage {
@@ -581,16 +578,19 @@ fn load_codex_session(
                             }
                         }
                         "function_call" | "local_shell_call" | "custom_tool_call" => {
-                            let name = p.get("name")
+                            let name = p
+                                .get("name")
                                 .and_then(|n| n.as_str())
                                 .unwrap_or("tool")
                                 .to_string();
-                            let input_preview = p.get("arguments")
+                            let input_preview = p
+                                .get("arguments")
                                 .or_else(|| p.get("input"))
                                 .map(|v| truncate_preview(v, 500))
                                 .or_else(|| {
                                     // local_shell_call has action.command
-                                    p.get("action").and_then(|a| a.get("command"))
+                                    p.get("action")
+                                        .and_then(|a| a.get("command"))
                                         .map(|v| truncate_preview(v, 500))
                                 })
                                 .unwrap_or_default();
@@ -607,12 +607,15 @@ fn load_codex_session(
                             });
                         }
                         "function_call_output" | "custom_tool_call_output" => {
-                            let output_text = p.get("output")
+                            let output_text = p
+                                .get("output")
                                 .map(|o| {
                                     // output can be string or {body, success}
                                     if let Some(s) = o.as_str() {
                                         s.to_string()
-                                    } else if let Some(body) = o.get("body").and_then(|b| b.as_str()) {
+                                    } else if let Some(body) =
+                                        o.get("body").and_then(|b| b.as_str())
+                                    {
                                         body.to_string()
                                     } else {
                                         serde_json::to_string_pretty(o).unwrap_or_default()
@@ -626,7 +629,7 @@ fn load_codex_session(
                                     timestamp: timestamp.clone(),
                                     message_type: "tool_result".to_string(),
                                     tool_use: None,
-                                    tool_result: Some(truncate_message(&output_text, 2000)),
+                                    tool_result: Some(truncate_string(&output_text, 2000)),
                                 });
                             }
                         }
@@ -794,11 +797,7 @@ args = ["-y", "my-server"]
         let skills = provider.list_skills().unwrap();
         assert_eq!(skills.len(), 1);
         assert_eq!(skills[0].name, "my-server");
-        assert!(skills[0]
-            .description
-            .as_ref()
-            .unwrap()
-            .contains("npx"));
+        assert!(skills[0].description.as_ref().unwrap().contains("npx"));
     }
 
     #[test]
@@ -869,4 +868,3 @@ args = ["-y", "my-server"]
         assert!(!info.capabilities.has_skills);
     }
 }
-

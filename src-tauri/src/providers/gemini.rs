@@ -27,7 +27,11 @@ impl Provider for GeminiProvider {
             fs::read_to_string(&settings_path)
                 .ok()
                 .and_then(|c| serde_json::from_str::<serde_json::Value>(&c).ok())
-                .and_then(|v| v.get("mcpServers").and_then(|m| m.as_object()).map(|o| !o.is_empty()))
+                .and_then(|v| {
+                    v.get("mcpServers")
+                        .and_then(|m| m.as_object())
+                        .map(|o| !o.is_empty())
+                })
                 .unwrap_or(false)
         } else {
             false
@@ -378,9 +382,7 @@ fn extract_gemini_text(msg: &serde_json::Value) -> Option<String> {
     None
 }
 
-fn load_gemini_session(
-    path: &Path,
-) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
+fn load_gemini_session(path: &Path) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
     let content = fs::read_to_string(path)?;
     let value: serde_json::Value = serde_json::from_str(&content)?;
     let mut messages = Vec::new();
@@ -650,10 +652,7 @@ mod tests {
         let msg: serde_json::Value =
             serde_json::from_str(r#"{"type": "gemini", "content": "Here is the answer."}"#)
                 .unwrap();
-        assert_eq!(
-            extract_gemini_text(&msg).unwrap(),
-            "Here is the answer."
-        );
+        assert_eq!(extract_gemini_text(&msg).unwrap(), "Here is the answer.");
     }
 
     #[test]
@@ -674,8 +673,7 @@ mod tests {
 
     #[test]
     fn extract_text_no_text() {
-        let msg: serde_json::Value =
-            serde_json::from_str(r#"{"type": "gemini"}"#).unwrap();
+        let msg: serde_json::Value = serde_json::from_str(r#"{"type": "gemini"}"#).unwrap();
         assert!(extract_gemini_text(&msg).is_none());
     }
 
@@ -811,10 +809,7 @@ mod tests {
         assert!(tu.input_preview.contains("**/*.py"));
 
         assert_eq!(messages[1].message_type, "tool_result");
-        assert_eq!(
-            messages[1].tool_result.as_deref(),
-            Some("found 3 files")
-        );
+        assert_eq!(messages[1].tool_result.as_deref(), Some("found 3 files"));
     }
 
     #[test]
