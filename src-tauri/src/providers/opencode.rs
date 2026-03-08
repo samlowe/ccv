@@ -158,14 +158,6 @@ fn millis_to_rfc3339(millis: i64) -> Option<String> {
     chrono::DateTime::from_timestamp(secs, nanos).map(|dt| dt.to_rfc3339())
 }
 
-fn truncate_message(s: &str, max: usize) -> String {
-    if s.len() > max {
-        format!("{}...", safe_truncate(s, max))
-    } else {
-        s.to_string()
-    }
-}
-
 impl Provider for OpenCodeProvider {
     fn info(&self) -> ProviderInfo {
         let has_sessions = self.has_any_sessions();
@@ -277,9 +269,7 @@ impl Provider for OpenCodeProvider {
                             entries
                                 .filter_map(|e| e.ok())
                                 .filter(|e| {
-                                    e.path()
-                                        .extension()
-                                        .and_then(|ext| ext.to_str())
+                                    e.path().extension().and_then(|ext| ext.to_str())
                                         == Some("json")
                                 })
                                 .count()
@@ -303,10 +293,7 @@ impl Provider for OpenCodeProvider {
                 let size_bytes = dir_size_recursive(&part_dir);
 
                 // Use the project_dir + session_id as path so we can find the session later
-                let session_path = project_dir
-                    .join(&session_id)
-                    .to_string_lossy()
-                    .to_string();
+                let session_path = project_dir.join(&session_id).to_string_lossy().to_string();
 
                 sessions.push(SessionEntry {
                     id: session_id,
@@ -333,9 +320,7 @@ impl Provider for OpenCodeProvider {
             .file_name()
             .and_then(|f| f.to_str())
             .ok_or("Invalid session path")?;
-        let project_dir = path_buf
-            .parent()
-            .ok_or("Invalid session path")?;
+        let project_dir = path_buf.parent().ok_or("Invalid session path")?;
 
         load_opencode_session(project_dir, session_id)
     }
@@ -405,8 +390,7 @@ impl Provider for OpenCodeProvider {
         if let Some(config_path) = self.find_config_file() {
             if let Ok(content) = fs::read_to_string(&config_path) {
                 if let Ok(config) = serde_json::from_str::<serde_json::Value>(&content) {
-                    if let Some(mcp_servers) =
-                        config.get("mcpServers").and_then(|v| v.as_object())
+                    if let Some(mcp_servers) = config.get("mcpServers").and_then(|v| v.as_object())
                     {
                         for (name, server_config) in mcp_servers {
                             let command = server_config
@@ -518,9 +502,7 @@ fn dir_size_recursive(path: &PathBuf) -> u64 {
 
 /// Get the first user message text for a session by reading parts.
 fn get_first_user_message(project_dir: &std::path::Path, session_id: &str) -> Option<String> {
-    let msg_dir = project_dir
-        .join("storage/session/message")
-        .join(session_id);
+    let msg_dir = project_dir.join("storage/session/message").join(session_id);
     if !msg_dir.exists() {
         return None;
     }
@@ -588,7 +570,7 @@ fn get_first_user_message(project_dir: &std::path::Path, session_id: &str) -> Op
                 if part_type == "text" {
                     if let Some(text) = part.get("text").and_then(|t| t.as_str()) {
                         if !text.is_empty() {
-                            return Some(truncate_message(text, 200));
+                            return Some(truncate_string(text, 200));
                         }
                     }
                 }
@@ -604,9 +586,7 @@ fn load_opencode_session(
     project_dir: &std::path::Path,
     session_id: &str,
 ) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
-    let msg_dir = project_dir
-        .join("storage/session/message")
-        .join(session_id);
+    let msg_dir = project_dir.join("storage/session/message").join(session_id);
     if !msg_dir.exists() {
         return Ok(vec![]);
     }
@@ -734,9 +714,9 @@ fn load_opencode_session(
                         .and_then(|s| s.get("input"))
                         .map(|v| {
                             if let Some(s) = v.as_str() {
-                                truncate_message(s, 500)
+                                truncate_string(s, 500)
                             } else {
-                                truncate_message(
+                                truncate_string(
                                     &serde_json::to_string_pretty(v).unwrap_or_default(),
                                     500,
                                 )
@@ -761,9 +741,9 @@ fn load_opencode_session(
                         .and_then(|s| s.get("output"))
                         .map(|v| {
                             if let Some(s) = v.as_str() {
-                                truncate_message(s, 2000)
+                                truncate_string(s, 2000)
                             } else {
-                                truncate_message(
+                                truncate_string(
                                     &serde_json::to_string_pretty(v).unwrap_or_default(),
                                     2000,
                                 )
