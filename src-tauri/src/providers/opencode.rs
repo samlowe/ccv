@@ -787,3 +787,497 @@ fn load_opencode_session(
 
     Ok(messages)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // --- project_name_from_dir ---
+
+    #[test]
+    fn project_name_home_prefix() {
+        assert_eq!(
+            project_name_from_dir("home-user-my-project"),
+            "/home/user/my/project"
+        );
+    }
+
+    #[test]
+    fn project_name_no_home_prefix() {
+        assert_eq!(project_name_from_dir("some-project"), "some/project");
+    }
+
+    // --- millis_to_rfc3339 ---
+
+    #[test]
+    fn millis_to_rfc3339_valid() {
+        let result = millis_to_rfc3339(1704067200000); // 2024-01-01T00:00:00Z
+        assert!(result.is_some());
+        assert!(result.unwrap().starts_with("2024-01-01"));
+    }
+
+    #[test]
+    fn millis_to_rfc3339_zero() {
+        let result = millis_to_rfc3339(0);
+        assert!(result.is_some());
+        assert!(result.unwrap().contains("1970"));
+    }
+
+    // --- dir_size_recursive ---
+
+    #[test]
+    fn dir_size_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(dir_size_recursive(&dir.path().to_path_buf()), 0);
+    }
+
+    #[test]
+    fn dir_size_with_files() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.txt"), "hello").unwrap(); // 5 bytes
+        std::fs::write(dir.path().join("b.txt"), "world!").unwrap(); // 6 bytes
+        assert_eq!(dir_size_recursive(&dir.path().to_path_buf()), 11);
+    }
+
+    #[test]
+    fn dir_size_nonexistent() {
+        let path = PathBuf::from("/tmp/nonexistent-opencode-test-dir");
+        assert_eq!(dir_size_recursive(&path), 0);
+    }
+
+    #[test]
+    fn dir_size_nested() {
+        let dir = tempfile::tempdir().unwrap();
+        let sub = dir.path().join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        std::fs::write(dir.path().join("a.txt"), "aaa").unwrap(); // 3
+        std::fs::write(sub.join("b.txt"), "bbbb").unwrap(); // 4
+        assert_eq!(dir_size_recursive(&dir.path().to_path_buf()), 7);
+    }
+
+    // --- info ---
+
+    #[test]
+    fn info_empty_dirs() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let info = provider.info();
+        assert_eq!(info.id, "opencode");
+        assert!(!info.capabilities.has_sessions);
+        assert!(!info.capabilities.has_config);
+        assert!(!info.capabilities.has_skills);
+        assert!(!info.capabilities.has_commands);
+    }
+
+    #[test]
+    fn info_detects_config() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        std::fs::write(config_dir.path().join("opencode.json"), "{}").unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let info = provider.info();
+        assert!(info.capabilities.has_config);
+    }
+
+    #[test]
+    fn info_detects_instructions() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        std::fs::write(config_dir.path().join("AGENTS.md"), "# Instructions").unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let info = provider.info();
+        assert!(info.capabilities.has_instructions);
+    }
+
+    #[test]
+    fn info_detects_mcp_servers() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            config_dir.path().join("opencode.json"),
+            r#"{"mcpServers": {"test": {"command": "echo"}}}"#,
+        )
+        .unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let info = provider.info();
+        assert!(info.capabilities.has_skills);
+    }
+
+    // --- list_instructions ---
+
+    #[test]
+    fn list_instructions_agents_md() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        std::fs::write(config_dir.path().join("AGENTS.md"), "Always use tests.").unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let instructions = provider.list_instructions().unwrap();
+        assert_eq!(instructions.len(), 1);
+        assert_eq!(instructions[0].name, "AGENTS.md");
+        assert!(instructions[0].content.contains("Always use tests"));
+    }
+
+    #[test]
+    fn list_instructions_empty_file_skipped() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        std::fs::write(config_dir.path().join("AGENTS.md"), "   \n  ").unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let instructions = provider.list_instructions().unwrap();
+        assert!(instructions.is_empty());
+    }
+
+    // --- read_config ---
+
+    #[test]
+    fn read_config_exists() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            config_dir.path().join("opencode.json"),
+            r#"{"model": "gpt-4"}"#,
+        )
+        .unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let config = provider.read_config().unwrap();
+        assert!(config.contains("gpt-4"));
+    }
+
+    #[test]
+    fn read_config_missing() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let config = provider.read_config().unwrap();
+        assert_eq!(config, "{}");
+    }
+
+    // --- list_skills ---
+
+    #[test]
+    fn list_skills_from_skill_md() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        let skills_dir = config_dir.path().join("skills").join("my-skill");
+        std::fs::create_dir_all(&skills_dir).unwrap();
+        std::fs::write(
+            skills_dir.join("SKILL.md"),
+            "---\nname: my-skill\ndescription: A test\n---\n\n# Content\n",
+        )
+        .unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let skills = provider.list_skills().unwrap();
+        assert_eq!(skills.len(), 1);
+        assert_eq!(skills[0].name, "my-skill");
+        assert_eq!(skills[0].description.as_deref(), Some("A test"));
+    }
+
+    #[test]
+    fn list_skills_mcp_from_config() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            config_dir.path().join("opencode.json"),
+            r#"{"mcpServers": {"test-server": {"command": "npx", "args": ["-y", "test"]}}}"#,
+        )
+        .unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let skills = provider.list_skills().unwrap();
+        assert_eq!(skills.len(), 1);
+        assert_eq!(skills[0].name, "test-server");
+        assert!(skills[0].description.as_ref().unwrap().contains("npx"));
+    }
+
+    #[test]
+    fn list_skills_name_fallback_to_dir() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        let skills_dir = config_dir.path().join("skills").join("auto-named");
+        std::fs::create_dir_all(&skills_dir).unwrap();
+        std::fs::write(skills_dir.join("SKILL.md"), "---\n---\nNo name\n").unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let skills = provider.list_skills().unwrap();
+        assert_eq!(skills.len(), 1);
+        assert_eq!(skills[0].name, "auto-named");
+    }
+
+    #[test]
+    fn list_skills_empty() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let skills = provider.list_skills().unwrap();
+        assert!(skills.is_empty());
+    }
+
+    // --- list_commands ---
+
+    #[test]
+    fn list_commands_basic() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        let commands_dir = config_dir.path().join("commands");
+        std::fs::create_dir_all(&commands_dir).unwrap();
+        std::fs::write(
+            commands_dir.join("deploy.md"),
+            "# Deploy App\n\nDeploy steps.",
+        )
+        .unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let commands = provider.list_commands().unwrap();
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0].name, "deploy");
+        assert_eq!(commands[0].description.as_deref(), Some("Deploy App"));
+    }
+
+    #[test]
+    fn list_commands_empty() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let commands = provider.list_commands().unwrap();
+        assert!(commands.is_empty());
+    }
+
+    // --- list_sessions ---
+
+    #[test]
+    fn list_sessions_empty() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let sessions = provider.list_sessions().unwrap();
+        assert!(sessions.is_empty());
+    }
+
+    #[test]
+    fn list_sessions_with_session() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+
+        // Create project structure: data/project/home-user-proj/storage/session/info/sess1.json
+        let project_dir = data_dir
+            .path()
+            .join("project")
+            .join("home-user-test-project");
+        let info_dir = project_dir.join("storage/session/info");
+        let msg_dir = project_dir.join("storage/session/message/sess1");
+        std::fs::create_dir_all(&info_dir).unwrap();
+        std::fs::create_dir_all(&msg_dir).unwrap();
+
+        std::fs::write(
+            info_dir.join("sess1.json"),
+            r#"{"id": "sess1", "title": "Test Session", "time": {"created": 1704067200000, "updated": 1704067260000}}"#,
+        )
+        .unwrap();
+
+        let provider = OpenCodeProvider::new(
+            data_dir.path().to_path_buf(),
+            config_dir.path().to_path_buf(),
+        );
+        let sessions = provider.list_sessions().unwrap();
+        assert_eq!(sessions.len(), 1);
+        assert_eq!(sessions[0].id, "sess1");
+        assert_eq!(sessions[0].first_message.as_deref(), Some("Test Session"));
+        assert!(sessions[0].timestamp.is_some());
+    }
+
+    // --- load_session / load_opencode_session ---
+
+    #[test]
+    fn load_session_text_messages() {
+        let dir = tempfile::tempdir().unwrap();
+        let session_id = "test-sess";
+        let msg_dir = dir.path().join("storage/session/message").join(session_id);
+        let part_dir = dir.path().join("storage/session/part").join(session_id);
+
+        // Create user message
+        let user_msg_dir = msg_dir.clone();
+        std::fs::create_dir_all(&user_msg_dir).unwrap();
+        std::fs::write(
+            user_msg_dir.join("msg1.json"),
+            r#"{"id": "msg1", "role": "user", "time": {"created": 1000}}"#,
+        )
+        .unwrap();
+
+        // Create part for user message
+        let user_part_dir = part_dir.join("msg1");
+        std::fs::create_dir_all(&user_part_dir).unwrap();
+        std::fs::write(
+            user_part_dir.join("part1.json"),
+            r#"{"id": "part1", "type": "text", "text": "Hello OpenCode"}"#,
+        )
+        .unwrap();
+
+        // Create assistant message
+        std::fs::write(
+            user_msg_dir.join("msg2.json"),
+            r#"{"id": "msg2", "role": "assistant", "time": {"created": 2000}}"#,
+        )
+        .unwrap();
+        let asst_part_dir = part_dir.join("msg2");
+        std::fs::create_dir_all(&asst_part_dir).unwrap();
+        std::fs::write(
+            asst_part_dir.join("part1.json"),
+            r#"{"id": "part1", "type": "text", "text": "Hi there!"}"#,
+        )
+        .unwrap();
+
+        let messages = load_opencode_session(dir.path(), session_id).unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].role, "user");
+        assert_eq!(messages[0].content, "Hello OpenCode");
+        assert_eq!(messages[1].role, "assistant");
+        assert_eq!(messages[1].content, "Hi there!");
+    }
+
+    #[test]
+    fn load_session_tool_parts() {
+        let dir = tempfile::tempdir().unwrap();
+        let session_id = "test-sess";
+        let msg_dir = dir.path().join("storage/session/message").join(session_id);
+        let part_dir = dir.path().join("storage/session/part").join(session_id);
+
+        std::fs::create_dir_all(&msg_dir).unwrap();
+        std::fs::write(
+            msg_dir.join("msg1.json"),
+            r#"{"id": "msg1", "role": "assistant", "time": {"created": 1000}}"#,
+        )
+        .unwrap();
+
+        let msg_part_dir = part_dir.join("msg1");
+        std::fs::create_dir_all(&msg_part_dir).unwrap();
+        std::fs::write(
+            msg_part_dir.join("part1.json"),
+            r#"{"id": "part1", "type": "tool", "tool": "read_file", "state": {"input": "test.rs", "output": "file contents"}}"#,
+        )
+        .unwrap();
+
+        let messages = load_opencode_session(dir.path(), session_id).unwrap();
+        assert_eq!(messages.len(), 2); // tool_use + tool_result
+        assert_eq!(messages[0].message_type, "tool_use");
+        assert_eq!(messages[0].tool_use.as_ref().unwrap().name, "read_file");
+        assert_eq!(messages[1].message_type, "tool_result");
+        assert!(messages[1]
+            .tool_result
+            .as_ref()
+            .unwrap()
+            .contains("file contents"));
+    }
+
+    #[test]
+    fn load_session_reasoning_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let session_id = "test-sess";
+        let msg_dir = dir.path().join("storage/session/message").join(session_id);
+        let part_dir = dir.path().join("storage/session/part").join(session_id);
+
+        std::fs::create_dir_all(&msg_dir).unwrap();
+        std::fs::write(
+            msg_dir.join("msg1.json"),
+            r#"{"id": "msg1", "role": "assistant", "time": {"created": 1000}}"#,
+        )
+        .unwrap();
+
+        let msg_part_dir = part_dir.join("msg1");
+        std::fs::create_dir_all(&msg_part_dir).unwrap();
+        std::fs::write(
+            msg_part_dir.join("part1.json"),
+            r#"{"id": "part1", "type": "reasoning", "text": "Let me think about this"}"#,
+        )
+        .unwrap();
+
+        let messages = load_opencode_session(dir.path(), session_id).unwrap();
+        assert_eq!(messages.len(), 1);
+        assert!(messages[0].content.contains("Reasoning:"));
+        assert!(messages[0].content.contains("Let me think about this"));
+    }
+
+    #[test]
+    fn load_session_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let messages = load_opencode_session(dir.path(), "nonexistent").unwrap();
+        assert!(messages.is_empty());
+    }
+
+    // --- get_first_user_message ---
+
+    #[test]
+    fn first_user_message_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let session_id = "sess1";
+        let msg_dir = dir.path().join("storage/session/message").join(session_id);
+        let part_dir = dir.path().join("storage/session/part").join(session_id);
+
+        std::fs::create_dir_all(&msg_dir).unwrap();
+        std::fs::write(
+            msg_dir.join("msg1.json"),
+            r#"{"id": "msg1", "role": "user", "time": {"created": 1000}}"#,
+        )
+        .unwrap();
+
+        let user_part_dir = part_dir.join("msg1");
+        std::fs::create_dir_all(&user_part_dir).unwrap();
+        std::fs::write(
+            user_part_dir.join("part1.json"),
+            r#"{"id": "part1", "type": "text", "text": "My first question"}"#,
+        )
+        .unwrap();
+
+        let result = get_first_user_message(dir.path(), session_id);
+        assert_eq!(result.unwrap(), "My first question");
+    }
+
+    #[test]
+    fn first_user_message_not_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let result = get_first_user_message(dir.path(), "nonexistent");
+        assert!(result.is_none());
+    }
+}

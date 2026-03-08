@@ -459,4 +459,41 @@ mod tests {
         assert!(fm.is_empty());
         assert_eq!(body, content);
     }
+
+    // --- truncate_string ---
+
+    #[test]
+    fn truncate_string_short() {
+        assert_eq!(truncate_string("hello", 10), "hello");
+    }
+
+    #[test]
+    fn truncate_string_over_limit() {
+        assert_eq!(truncate_string("hello world", 5), "hello...");
+    }
+
+    #[test]
+    fn truncate_string_exact_limit() {
+        assert_eq!(truncate_string("hello", 5), "hello");
+    }
+
+    #[test]
+    fn truncate_string_empty() {
+        assert_eq!(truncate_string("", 5), "");
+    }
+
+    // --- get_cursor_data_path ---
+
+    #[test]
+    fn cursor_data_path_returns_some() {
+        let home = PathBuf::from("/home/testuser");
+        let result = get_cursor_data_path(&home);
+        // On linux, should return Some path containing "Cursor"
+        #[cfg(target_os = "linux")]
+        assert!(result.unwrap().to_string_lossy().contains("Cursor"));
+        #[cfg(target_os = "macos")]
+        assert!(result.unwrap().to_string_lossy().contains("Cursor"));
+        // On unsupported platforms, may be None
+        let _ = result;
+    }
 }

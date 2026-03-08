@@ -1119,4 +1119,80 @@ mod tests {
         assert!(!info.capabilities.has_config);
         assert!(!info.capabilities.has_hooks);
     }
+
+    // --- extract_searchable_text ---
+
+    #[test]
+    fn searchable_text_from_string() {
+        let content: serde_json::Value = serde_json::from_str(r#""hello world""#).unwrap();
+        let texts = extract_searchable_text(&content);
+        assert_eq!(texts, vec!["hello world"]);
+    }
+
+    #[test]
+    fn searchable_text_from_content_array() {
+        let content: serde_json::Value = serde_json::from_str(
+            r#"[{"type": "text", "text": "first"}, {"type": "tool_use", "name": "Read", "input": {"path": "test.rs"}}, {"type": "tool_result", "content": "result here"}]"#,
+        )
+        .unwrap();
+        let texts = extract_searchable_text(&content);
+        assert!(texts.contains(&"first".to_string()));
+        assert!(texts.contains(&"Read".to_string()));
+        assert!(texts.contains(&"result here".to_string()));
+        // tool_use input should be serialized
+        assert!(texts.iter().any(|t| t.contains("test.rs")));
+    }
+
+    #[test]
+    fn searchable_text_tool_result_array() {
+        let content: serde_json::Value = serde_json::from_str(
+            r#"[{"type": "tool_result", "content": [{"text": "line1"}, {"text": "line2"}]}]"#,
+        )
+        .unwrap();
+        let texts = extract_searchable_text(&content);
+        assert!(texts.contains(&"line1".to_string()));
+        assert!(texts.contains(&"line2".to_string()));
+    }
+
+    // --- build_snippet ---
+
+    #[test]
+    fn snippet_contains_match() {
+        let text = "The quick brown fox jumps over the lazy dog";
+        let snippet = build_snippet(text, "fox");
+        assert!(snippet.contains("fox"));
+    }
+
+    #[test]
+    fn snippet_no_match() {
+        let text = "Hello world";
+        let snippet = build_snippet(text, "xyz");
+        // Falls back to truncation
+        assert_eq!(snippet, "Hello world");
+    }
+
+    // --- search_session_file ---
+
+    #[test]
+    fn search_finds_matches() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "user", "message": {"role": "user", "content": "How do I use Rust?"}}"#,
+            r#"{"type": "assistant", "message": {"role": "assistant", "content": "Rust is a systems programming language."}}"#,
+        ]);
+        let result = search_session_file(f.path(), "test-session", "rust");
+        assert!(result.is_some());
+        let hit = result.unwrap();
+        assert_eq!(hit.session_id, "test-session");
+        assert_eq!(hit.match_count, 2); // "Rust" appears in both messages
+        assert!(hit.snippet.is_some());
+    }
+
+    #[test]
+    fn search_no_matches() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "user", "message": {"role": "user", "content": "Hello"}}"#,
+        ]);
+        let result = search_session_file(f.path(), "test-session", "python");
+        assert!(result.is_none());
+    }
 }
