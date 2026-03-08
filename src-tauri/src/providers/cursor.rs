@@ -289,20 +289,11 @@ impl Provider for CursorProvider {
                         .unwrap_or("unknown")
                         .to_string();
 
-                    let description = content.lines().next().map(|l| {
-                        let l = l.trim();
-                        if l.starts_with('#') {
-                            l.trim_start_matches('#').trim().to_string()
-                        } else {
-                            l.to_string()
-                        }
-                    });
-
                     commands.push(CommandEntry {
                         name,
                         path: path.to_string_lossy().to_string(),
+                        description: description_from_first_line(&content),
                         content,
-                        description,
                     });
                 }
             }
@@ -912,7 +903,7 @@ fn load_agent_transcript(path: &Path) -> Result<Vec<SessionMessage>, Box<dyn std
     if messages.is_empty() && !content.trim().is_empty() {
         messages.push(SessionMessage {
             role: "assistant".to_string(),
-            content: content,
+            content,
             timestamp: None,
             message_type: "text".to_string(),
             tool_use: None,

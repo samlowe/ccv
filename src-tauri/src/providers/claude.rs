@@ -85,16 +85,15 @@ impl Provider for ClaudeProvider {
                 let metadata = fs::metadata(&file_path)?;
                 let size_bytes = metadata.len();
 
-                let (first_message, timestamp, message_count) =
-                    parse_claude_session_summary(&file_path).unwrap_or((None, None, 0));
+                let summary = parse_claude_session_summary(&file_path).unwrap_or_default();
 
                 sessions.push(SessionEntry {
                     id: session_id,
                     path: file_path.to_string_lossy().to_string(),
                     project: project_name.clone(),
-                    timestamp,
-                    first_message,
-                    message_count,
+                    timestamp: summary.timestamp,
+                    first_message: summary.first_message,
+                    message_count: summary.message_count,
                     size_bytes,
                 });
             }
@@ -140,68 +139,37 @@ impl Provider for ClaudeProvider {
 
     fn list_skills(&self) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
         let skills_dir = self.path.join("skills");
-        let mut skills = Vec::new();
+        let mut skills = scan_skill_md_files(&skills_dir)?;
 
-        if !skills_dir.exists() {
-            return Ok(skills);
-        }
+        // Claude also supports loose .md files at the top level of skills/
+        if skills_dir.exists() {
+            for entry in fs::read_dir(&skills_dir)? {
+                let entry = entry?;
+                let path = entry.path();
+                if path.is_file()
+                    && path.extension().and_then(|e| e.to_str()) == Some("md")
+                    && path.file_name().and_then(|f| f.to_str()) != Some("SKILL.md")
+                {
+                    let content = fs::read_to_string(&path)?;
+                    let (frontmatter, _body) = parse_frontmatter(&content);
 
-        for entry in WalkDir::new(&skills_dir)
-            .min_depth(1)
-            .into_iter()
-            .filter_map(|e| e.ok())
-        {
-            let path = entry.path();
-            if path.file_name().and_then(|f| f.to_str()) == Some("SKILL.md") {
-                let content = fs::read_to_string(path)?;
-                let (frontmatter, _body) = parse_frontmatter(&content);
+                    let name = frontmatter.get("name").cloned().unwrap_or_else(|| {
+                        path.file_stem()
+                            .and_then(|f| f.to_str())
+                            .unwrap_or("unknown")
+                            .to_string()
+                    });
 
-                let name = frontmatter.get("name").cloned().unwrap_or_else(|| {
-                    path.parent()
-                        .and_then(|p| p.file_name())
-                        .and_then(|f| f.to_str())
-                        .unwrap_or("unknown")
-                        .to_string()
-                });
+                    let description = frontmatter.get("description").cloned();
 
-                let description = frontmatter.get("description").cloned();
-
-                skills.push(SkillEntry {
-                    name,
-                    path: path.to_string_lossy().to_string(),
-                    description,
-                    content,
-                    frontmatter,
-                });
-            }
-        }
-
-        for entry in fs::read_dir(&skills_dir)? {
-            let entry = entry?;
-            let path = entry.path();
-            if path.is_file()
-                && path.extension().and_then(|e| e.to_str()) == Some("md")
-                && path.file_name().and_then(|f| f.to_str()) != Some("SKILL.md")
-            {
-                let content = fs::read_to_string(&path)?;
-                let (frontmatter, _body) = parse_frontmatter(&content);
-
-                let name = frontmatter.get("name").cloned().unwrap_or_else(|| {
-                    path.file_stem()
-                        .and_then(|f| f.to_str())
-                        .unwrap_or("unknown")
-                        .to_string()
-                });
-
-                let description = frontmatter.get("description").cloned();
-
-                skills.push(SkillEntry {
-                    name,
-                    path: path.to_string_lossy().to_string(),
-                    description,
-                    content,
-                    frontmatter,
-                });
+                    skills.push(SkillEntry {
+                        name,
+                        path: path.to_string_lossy().to_string(),
+                        description,
+                        content,
+                        frontmatter,
+                    });
+                }
             }
         }
 
@@ -334,10 +302,7 @@ impl Provider for ClaudeProvider {
                     .unwrap_or("unknown")
                     .to_string();
 
-                if !hooks
-                    .iter()
-                    .any(|h| h.command == path.to_string_lossy().to_string())
-                {
+                if !hooks.iter().any(|h| h.command == *path.to_string_lossy()) {
                     hooks.push(HookConfig {
                         event: "script".to_string(),
                         matcher: String::new(),
@@ -374,20 +339,11 @@ impl Provider for ClaudeProvider {
                     .unwrap_or("unknown")
                     .to_string();
 
-                let description = content.lines().next().map(|l| {
-                    let l = l.trim();
-                    if l.starts_with('#') {
-                        l.trim_start_matches('#').trim().to_string()
-                    } else {
-                        l.to_string()
-                    }
-                });
-
                 commands.push(CommandEntry {
                     name,
                     path: path.to_string_lossy().to_string(),
+                    description: description_from_first_line(&content),
                     content,
-                    description,
                 });
             }
         }
@@ -443,14 +399,10 @@ impl Provider for ClaudeProvider {
 
 // --- Helper functions ---
 
-fn parse_claude_session_summary(
-    path: &Path,
-) -> Result<(Option<String>, Option<String>, usize), Box<dyn std::error::Error>> {
+fn parse_claude_session_summary(path: &Path) -> Result<SessionSummary, Box<dyn std::error::Error>> {
     let file = fs::File::open(path)?;
     let reader = BufReader::new(file);
-    let mut first_user_message: Option<String> = None;
-    let mut first_timestamp: Option<String> = None;
-    let mut message_count: usize = 0;
+    let mut summary = SessionSummary::default();
 
     for line in reader.lines() {
         let line = line?;
@@ -466,16 +418,16 @@ fn parse_claude_session_summary(
         let msg_type = value.get("type").and_then(|t| t.as_str()).unwrap_or("");
 
         if msg_type == "user" || msg_type == "assistant" {
-            message_count += 1;
+            summary.message_count += 1;
         }
 
-        if first_timestamp.is_none() {
+        if summary.timestamp.is_none() {
             if let Some(ts) = value.get("timestamp").and_then(|t| t.as_str()) {
-                first_timestamp = Some(ts.to_string());
+                summary.timestamp = Some(ts.to_string());
             }
         }
 
-        if first_user_message.is_none() && msg_type == "user" {
+        if summary.first_message.is_none() && msg_type == "user" {
             if let Some(msg) = value.get("message") {
                 if let Some(content) = msg.get("content") {
                     let text = if let Some(s) = content.as_str() {
@@ -496,18 +448,18 @@ fn parse_claude_session_summary(
                     };
 
                     if !text.is_empty() {
-                        first_user_message = Some(truncate_string(&text, 200));
+                        summary.first_message = Some(truncate_string(&text, 200));
                     }
                 }
             }
         }
 
-        if message_count > 50 && first_user_message.is_some() {
+        if summary.message_count > 50 && summary.first_message.is_some() {
             break;
         }
     }
 
-    Ok((first_user_message, first_timestamp, message_count))
+    Ok(summary)
 }
 
 fn load_claude_session(path: &Path) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
@@ -824,10 +776,10 @@ mod tests {
             r#"{"type": "user", "timestamp": "2026-01-01T00:00:00Z", "message": {"role": "user", "content": "Hello Claude"}}"#,
             r#"{"type": "assistant", "timestamp": "2026-01-01T00:00:01Z", "message": {"role": "assistant", "content": "Hi!"}}"#,
         ]);
-        let (first_msg, ts, count) = parse_claude_session_summary(f.path()).unwrap();
-        assert_eq!(first_msg.unwrap(), "Hello Claude");
-        assert_eq!(ts.unwrap(), "2026-01-01T00:00:00Z");
-        assert_eq!(count, 2);
+        let summary = parse_claude_session_summary(f.path()).unwrap();
+        assert_eq!(summary.first_message.unwrap(), "Hello Claude");
+        assert_eq!(summary.timestamp.unwrap(), "2026-01-01T00:00:00Z");
+        assert_eq!(summary.message_count, 2);
     }
 
     #[test]
@@ -835,9 +787,9 @@ mod tests {
         let f = write_jsonl_file(&[
             r#"{"type": "user", "timestamp": "2026-01-01T00:00:00Z", "message": {"role": "user", "content": [{"type": "text", "text": "part one"}, {"type": "text", "text": "part two"}]}}"#,
         ]);
-        let (first_msg, _, count) = parse_claude_session_summary(f.path()).unwrap();
-        assert_eq!(first_msg.unwrap(), "part one part two");
-        assert_eq!(count, 1);
+        let summary = parse_claude_session_summary(f.path()).unwrap();
+        assert_eq!(summary.first_message.unwrap(), "part one part two");
+        assert_eq!(summary.message_count, 1);
     }
 
     #[test]
@@ -846,19 +798,19 @@ mod tests {
             r#"{"type": "system", "timestamp": "2026-01-01T00:00:00Z"}"#,
             r#"{"type": "user", "timestamp": "2026-01-01T00:00:01Z", "message": {"role": "user", "content": "Hello"}}"#,
         ]);
-        let (first_msg, ts, count) = parse_claude_session_summary(f.path()).unwrap();
-        assert_eq!(first_msg.unwrap(), "Hello");
-        assert_eq!(ts.unwrap(), "2026-01-01T00:00:00Z"); // timestamp from first line
-        assert_eq!(count, 1); // only user message counted
+        let summary = parse_claude_session_summary(f.path()).unwrap();
+        assert_eq!(summary.first_message.unwrap(), "Hello");
+        assert_eq!(summary.timestamp.unwrap(), "2026-01-01T00:00:00Z");
+        assert_eq!(summary.message_count, 1);
     }
 
     #[test]
     fn summary_empty_file() {
         let f = write_jsonl_file(&[]);
-        let (first_msg, ts, count) = parse_claude_session_summary(f.path()).unwrap();
-        assert!(first_msg.is_none());
-        assert!(ts.is_none());
-        assert_eq!(count, 0);
+        let summary = parse_claude_session_summary(f.path()).unwrap();
+        assert!(summary.first_message.is_none());
+        assert!(summary.timestamp.is_none());
+        assert_eq!(summary.message_count, 0);
     }
 
     // --- Session loading ---
@@ -1118,5 +1070,81 @@ mod tests {
         assert!(!info.capabilities.has_commands);
         assert!(!info.capabilities.has_config);
         assert!(!info.capabilities.has_hooks);
+    }
+
+    // --- extract_searchable_text ---
+
+    #[test]
+    fn searchable_text_from_string() {
+        let content: serde_json::Value = serde_json::from_str(r#""hello world""#).unwrap();
+        let texts = extract_searchable_text(&content);
+        assert_eq!(texts, vec!["hello world"]);
+    }
+
+    #[test]
+    fn searchable_text_from_content_array() {
+        let content: serde_json::Value = serde_json::from_str(
+            r#"[{"type": "text", "text": "first"}, {"type": "tool_use", "name": "Read", "input": {"path": "test.rs"}}, {"type": "tool_result", "content": "result here"}]"#,
+        )
+        .unwrap();
+        let texts = extract_searchable_text(&content);
+        assert!(texts.contains(&"first".to_string()));
+        assert!(texts.contains(&"Read".to_string()));
+        assert!(texts.contains(&"result here".to_string()));
+        // tool_use input should be serialized
+        assert!(texts.iter().any(|t| t.contains("test.rs")));
+    }
+
+    #[test]
+    fn searchable_text_tool_result_array() {
+        let content: serde_json::Value = serde_json::from_str(
+            r#"[{"type": "tool_result", "content": [{"text": "line1"}, {"text": "line2"}]}]"#,
+        )
+        .unwrap();
+        let texts = extract_searchable_text(&content);
+        assert!(texts.contains(&"line1".to_string()));
+        assert!(texts.contains(&"line2".to_string()));
+    }
+
+    // --- build_snippet ---
+
+    #[test]
+    fn snippet_contains_match() {
+        let text = "The quick brown fox jumps over the lazy dog";
+        let snippet = build_snippet(text, "fox");
+        assert!(snippet.contains("fox"));
+    }
+
+    #[test]
+    fn snippet_no_match() {
+        let text = "Hello world";
+        let snippet = build_snippet(text, "xyz");
+        // Falls back to truncation
+        assert_eq!(snippet, "Hello world");
+    }
+
+    // --- search_session_file ---
+
+    #[test]
+    fn search_finds_matches() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "user", "message": {"role": "user", "content": "How do I use Rust?"}}"#,
+            r#"{"type": "assistant", "message": {"role": "assistant", "content": "Rust is a systems programming language."}}"#,
+        ]);
+        let result = search_session_file(f.path(), "test-session", "rust");
+        assert!(result.is_some());
+        let hit = result.unwrap();
+        assert_eq!(hit.session_id, "test-session");
+        assert_eq!(hit.match_count, 2); // "Rust" appears in both messages
+        assert!(hit.snippet.is_some());
+    }
+
+    #[test]
+    fn search_no_matches() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "user", "message": {"role": "user", "content": "Hello"}}"#,
+        ]);
+        let result = search_session_file(f.path(), "test-session", "python");
+        assert!(result.is_none());
     }
 }

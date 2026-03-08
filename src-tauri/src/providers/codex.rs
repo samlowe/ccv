@@ -99,16 +99,15 @@ impl Provider for CodexProvider {
             let metadata = fs::metadata(file_path)?;
             let size_bytes = metadata.len();
 
-            let (first_message, timestamp, message_count) =
-                parse_codex_session_summary(file_path).unwrap_or((None, None, 0));
+            let summary = parse_codex_session_summary(file_path).unwrap_or_default();
 
             sessions.push(SessionEntry {
                 id: session_id,
                 path: file_path.to_string_lossy().to_string(),
                 project,
-                timestamp,
-                first_message,
-                message_count,
+                timestamp: summary.timestamp,
+                first_message: summary.first_message,
+                message_count: summary.message_count,
                 size_bytes,
             });
         }
@@ -193,20 +192,11 @@ impl Provider for CodexProvider {
                 .unwrap_or("unknown")
                 .to_string();
 
-            let description = content.lines().next().map(|l| {
-                let l = l.trim();
-                if l.starts_with('#') {
-                    l.trim_start_matches('#').trim().to_string()
-                } else {
-                    l.to_string()
-                }
-            });
-
             rules.push(RuleEntry {
                 name,
                 path: path.to_string_lossy().to_string(),
+                description: description_from_first_line(&content),
                 content,
-                description,
             });
         }
 
@@ -219,7 +209,7 @@ impl Provider for CodexProvider {
         let skills_dir = self.path.join("skills");
         let mut skills = Vec::new();
 
-        // MCP servers from config.toml
+        // MCP servers from config.toml (Codex uses TOML, not JSON)
         if config_path.exists() {
             if let Ok(content) = fs::read_to_string(&config_path) {
                 if let Ok(toml_value) = toml::from_str::<toml::Value>(&content) {
@@ -227,96 +217,18 @@ impl Provider for CodexProvider {
                         toml_value.get("mcp_servers").and_then(|v| v.as_table())
                     {
                         for (name, server_config) in mcp_servers {
-                            let command = server_config
-                                .get("command")
-                                .and_then(|c| c.as_str())
-                                .unwrap_or("")
-                                .to_string();
-
-                            let args = server_config
-                                .get("args")
-                                .and_then(|a| a.as_array())
-                                .map(|arr| {
-                                    arr.iter()
-                                        .filter_map(|v| v.as_str())
-                                        .collect::<Vec<_>>()
-                                        .join(" ")
-                                })
-                                .unwrap_or_default();
-
-                            let enabled = server_config
-                                .get("enabled")
-                                .and_then(|e| e.as_bool())
-                                .unwrap_or(true);
-
-                            let description = if !command.is_empty() {
-                                let status = if enabled { "" } else { " [disabled]" };
-                                Some(
-                                    format!("MCP Server: {} {}{}", command, args, status)
-                                        .trim()
-                                        .to_string(),
-                                )
-                            } else {
-                                Some("MCP Server".to_string())
-                            };
-
-                            let skill_content =
-                                toml::to_string_pretty(server_config).unwrap_or_default();
-
-                            let mut frontmatter = HashMap::new();
-                            frontmatter.insert("type".to_string(), "mcp_server".to_string());
-                            if !command.is_empty() {
-                                frontmatter.insert("command".to_string(), command);
-                            }
-                            if !enabled {
-                                frontmatter.insert("enabled".to_string(), "false".to_string());
-                            }
-
-                            skills.push(SkillEntry {
-                                name: name.clone(),
-                                path: config_path.to_string_lossy().to_string(),
-                                description,
-                                content: skill_content,
-                                frontmatter,
-                            });
+                            skills.push(codex_mcp_to_skill_entry(
+                                name,
+                                server_config,
+                                &config_path,
+                            ));
                         }
                     }
                 }
             }
         }
 
-        // SKILL.md files from skills/ directory
-        if skills_dir.exists() {
-            for entry in WalkDir::new(&skills_dir)
-                .min_depth(1)
-                .into_iter()
-                .filter_map(|e| e.ok())
-            {
-                let path = entry.path();
-                if path.file_name().and_then(|f| f.to_str()) == Some("SKILL.md") {
-                    let content = fs::read_to_string(path)?;
-                    let (frontmatter, _body) = parse_frontmatter(&content);
-
-                    let name = frontmatter.get("name").cloned().unwrap_or_else(|| {
-                        path.parent()
-                            .and_then(|p| p.file_name())
-                            .and_then(|f| f.to_str())
-                            .unwrap_or("unknown")
-                            .to_string()
-                    });
-
-                    let description = frontmatter.get("description").cloned();
-
-                    skills.push(SkillEntry {
-                        name,
-                        path: path.to_string_lossy().to_string(),
-                        description,
-                        content,
-                        frontmatter,
-                    });
-                }
-            }
-        }
+        skills.extend(scan_skill_md_files(&skills_dir)?);
 
         skills.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(skills)
@@ -325,14 +237,70 @@ impl Provider for CodexProvider {
 
 // --- Codex-specific helpers ---
 
-fn parse_codex_session_summary(
-    path: &Path,
-) -> Result<(Option<String>, Option<String>, usize), Box<dyn std::error::Error>> {
+/// Convert a TOML MCP server config to a SkillEntry.
+/// Codex uses TOML (not JSON) and has an `enabled` field.
+fn codex_mcp_to_skill_entry(
+    name: &str,
+    server_config: &toml::Value,
+    config_path: &Path,
+) -> SkillEntry {
+    let command = server_config
+        .get("command")
+        .and_then(|c| c.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    let args = server_config
+        .get("args")
+        .and_then(|a| a.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .unwrap_or_default();
+
+    let enabled = server_config
+        .get("enabled")
+        .and_then(|e| e.as_bool())
+        .unwrap_or(true);
+
+    let description = if !command.is_empty() {
+        let status = if enabled { "" } else { " [disabled]" };
+        Some(
+            format!("MCP Server: {} {}{}", command, args, status)
+                .trim()
+                .to_string(),
+        )
+    } else {
+        Some("MCP Server".to_string())
+    };
+
+    let skill_content = toml::to_string_pretty(server_config).unwrap_or_default();
+
+    let mut frontmatter = HashMap::new();
+    frontmatter.insert("type".to_string(), "mcp_server".to_string());
+    if !command.is_empty() {
+        frontmatter.insert("command".to_string(), command);
+    }
+    if !enabled {
+        frontmatter.insert("enabled".to_string(), "false".to_string());
+    }
+
+    SkillEntry {
+        name: name.to_string(),
+        path: config_path.to_string_lossy().to_string(),
+        description,
+        content: skill_content,
+        frontmatter,
+    }
+}
+
+fn parse_codex_session_summary(path: &Path) -> Result<SessionSummary, Box<dyn std::error::Error>> {
     let file = fs::File::open(path)?;
     let reader = BufReader::new(file);
-    let mut first_user_message: Option<String> = None;
-    let mut first_timestamp: Option<String> = None;
-    let mut message_count: usize = 0;
+    let mut summary = SessionSummary::default();
 
     for line in reader.lines() {
         let line = line?;
@@ -345,10 +313,9 @@ fn parse_codex_session_summary(
             Err(_) => continue,
         };
 
-        // Extract timestamp from RolloutLine wrapper
-        if first_timestamp.is_none() {
+        if summary.timestamp.is_none() {
             if let Some(ts) = value.get("timestamp").and_then(|t| t.as_str()) {
-                first_timestamp = Some(ts.to_string());
+                summary.timestamp = Some(ts.to_string());
             }
         }
 
@@ -361,17 +328,17 @@ fn parse_codex_session_summary(
                     let event_type = p.get("type").and_then(|t| t.as_str()).unwrap_or("");
                     match event_type {
                         "user_message" => {
-                            message_count += 1;
-                            if first_user_message.is_none() {
+                            summary.message_count += 1;
+                            if summary.first_message.is_none() {
                                 if let Some(msg) = p.get("message").and_then(|m| m.as_str()) {
                                     if !msg.is_empty() {
-                                        first_user_message = Some(truncate_string(msg, 200));
+                                        summary.first_message = Some(truncate_string(msg, 200));
                                     }
                                 }
                             }
                         }
                         "agent_message" => {
-                            message_count += 1;
+                            summary.message_count += 1;
                         }
                         _ => {}
                     }
@@ -381,38 +348,37 @@ fn parse_codex_session_summary(
                 if let Some(p) = payload {
                     let item_type = p.get("type").and_then(|t| t.as_str()).unwrap_or("");
                     if item_type == "message" {
-                        message_count += 1;
+                        summary.message_count += 1;
                         let role = p.get("role").and_then(|r| r.as_str()).unwrap_or("");
-                        if first_user_message.is_none() && role == "user" {
+                        if summary.first_message.is_none() && role == "user" {
                             let text = extract_content_items_text(p);
                             if !text.is_empty() {
-                                first_user_message = Some(truncate_string(&text, 200));
+                                summary.first_message = Some(truncate_string(&text, 200));
                             }
                         }
                     }
                 }
             }
             _ => {
-                // Legacy format fallback: bare objects without RolloutLine wrapper
                 let role = value.get("role").and_then(|r| r.as_str()).unwrap_or("");
                 if role == "user" || role == "assistant" {
-                    message_count += 1;
-                    if first_user_message.is_none() && role == "user" {
+                    summary.message_count += 1;
+                    if summary.first_message.is_none() && role == "user" {
                         let text = extract_content_items_text(&value);
                         if !text.is_empty() {
-                            first_user_message = Some(truncate_string(&text, 200));
+                            summary.first_message = Some(truncate_string(&text, 200));
                         }
                     }
                 }
             }
         }
 
-        if message_count > 100 && first_user_message.is_some() {
+        if summary.message_count > 100 && summary.first_message.is_some() {
             break;
         }
     }
 
-    Ok((first_user_message, first_timestamp, message_count))
+    Ok(summary)
 }
 
 /// Extract text from a ResponseItem's content array (input_text / output_text items)
@@ -683,10 +649,10 @@ mod tests {
             r#"{"type": "event_msg", "timestamp": "2026-01-01T00:00:00Z", "payload": {"type": "user_message", "message": "Hello codex"}}"#,
             r#"{"type": "event_msg", "timestamp": "2026-01-01T00:00:01Z", "payload": {"type": "agent_message", "message": "Hi!"}}"#,
         ]);
-        let (first_msg, ts, count) = parse_codex_session_summary(f.path()).unwrap();
-        assert_eq!(first_msg.unwrap(), "Hello codex");
-        assert_eq!(ts.unwrap(), "2026-01-01T00:00:00Z");
-        assert_eq!(count, 2);
+        let summary = parse_codex_session_summary(f.path()).unwrap();
+        assert_eq!(summary.first_message.unwrap(), "Hello codex");
+        assert_eq!(summary.timestamp.unwrap(), "2026-01-01T00:00:00Z");
+        assert_eq!(summary.message_count, 2);
     }
 
     #[test]
@@ -695,19 +661,19 @@ mod tests {
             r#"{"type": "response_item", "timestamp": "2026-01-01T10:00:00Z", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "What is Rust?"}]}}"#,
             r#"{"type": "response_item", "timestamp": "2026-01-01T10:00:01Z", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "A language."}]}}"#,
         ]);
-        let (first_msg, ts, count) = parse_codex_session_summary(f.path()).unwrap();
-        assert_eq!(first_msg.unwrap(), "What is Rust?");
-        assert_eq!(ts.unwrap(), "2026-01-01T10:00:00Z");
-        assert_eq!(count, 2);
+        let summary = parse_codex_session_summary(f.path()).unwrap();
+        assert_eq!(summary.first_message.unwrap(), "What is Rust?");
+        assert_eq!(summary.timestamp.unwrap(), "2026-01-01T10:00:00Z");
+        assert_eq!(summary.message_count, 2);
     }
 
     #[test]
     fn summary_empty_file() {
         let f = write_jsonl_file(&[]);
-        let (first_msg, ts, count) = parse_codex_session_summary(f.path()).unwrap();
-        assert!(first_msg.is_none());
-        assert!(ts.is_none());
-        assert_eq!(count, 0);
+        let summary = parse_codex_session_summary(f.path()).unwrap();
+        assert!(summary.first_message.is_none());
+        assert!(summary.timestamp.is_none());
+        assert_eq!(summary.message_count, 0);
     }
 
     // --- Session loading ---
