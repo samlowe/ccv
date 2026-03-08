@@ -9,6 +9,7 @@ import { listSessions, loadSession, searchSessions } from "../hooks/useTauri";
 import type { ContentSearchResult, ProviderId, SessionEntry, SessionMessage } from "../types";
 import { ChatView } from "./ChatView";
 import { ErrorBanner } from "./ErrorBanner";
+import { getMessageDisplayType, MessageTypeFilter } from "./MessageTypeFilter";
 import { SearchFilter } from "./SearchFilter";
 
 const PAGE_SIZE = 50;
@@ -186,7 +187,10 @@ function SessionListBody({
 interface MainContentProps {
   selectedSession: SessionEntry | null;
   messages: SessionMessage[];
+  filteredMessages: SessionMessage[];
   loadingMessages: boolean;
+  messageTypeFilter: Set<string>;
+  onMessageTypeFilterChange: (types: Set<string>) => void;
 }
 
 function SessionChatArea({ loading, messages }: { loading: boolean; messages: SessionMessage[] }) {
@@ -196,7 +200,14 @@ function SessionChatArea({ loading, messages }: { loading: boolean; messages: Se
   return <ChatView messages={messages} />;
 }
 
-function MainContent({ selectedSession, messages, loadingMessages }: MainContentProps) {
+function MainContent({
+  selectedSession,
+  messages,
+  filteredMessages,
+  loadingMessages,
+  messageTypeFilter,
+  onMessageTypeFilterChange,
+}: MainContentProps) {
   if (!selectedSession) {
     return (
       <div className="flex items-center justify-center h-full text-sm">
@@ -212,8 +223,13 @@ function MainContent({ selectedSession, messages, loadingMessages }: MainContent
         <span className="text-sm">{selectedSession.project}</span>
         <span className="text-sm">{formatSessionDate(selectedSession.timestamp)}</span>
       </div>
+      <MessageTypeFilter
+        messages={messages}
+        selectedTypes={messageTypeFilter}
+        onSelectionChange={onMessageTypeFilterChange}
+      />
       <div className="flex-1 overflow-y-auto">
-        <SessionChatArea loading={loadingMessages} messages={messages} />
+        <SessionChatArea loading={loadingMessages} messages={filteredMessages} />
       </div>
     </>
   );
@@ -307,6 +323,7 @@ export function SessionsTab({ providerId, hasSessionSearch }: Props) {
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [messageError, setMessageError] = useState<string | null>(null);
+  const [messageTypeFilter, setMessageTypeFilter] = useState<Set<string>>(new Set());
 
   // Content search state
   const [searchQuery, setSearchQuery] = useState("");
@@ -372,6 +389,7 @@ export function SessionsTab({ providerId, hasSessionSearch }: Props) {
     setSelectedSession(session);
     setLoadingMessages(true);
     setMessageError(null);
+    setMessageTypeFilter(new Set());
     try {
       const msgs = await loadSession(providerId, session.path);
       setMessages(msgs);
@@ -386,6 +404,11 @@ export function SessionsTab({ providerId, hasSessionSearch }: Props) {
   function handleCopyId(id: string) {
     navigator.clipboard.writeText(id);
   }
+
+  const filteredByType = useMemo(() => {
+    if (messageTypeFilter.size === 0) return messages;
+    return messages.filter((msg) => messageTypeFilter.has(getMessageDisplayType(msg)));
+  }, [messages, messageTypeFilter]);
 
   const handleSearch = useCallback(async () => {
     const q = searchQuery.trim();
@@ -460,7 +483,10 @@ export function SessionsTab({ providerId, hasSessionSearch }: Props) {
           <MainContent
             selectedSession={selectedSession}
             messages={messages}
+            filteredMessages={filteredByType}
             loadingMessages={loadingMessages}
+            messageTypeFilter={messageTypeFilter}
+            onMessageTypeFilterChange={setMessageTypeFilter}
           />
         </div>
       </div>
