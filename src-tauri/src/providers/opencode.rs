@@ -47,33 +47,16 @@ impl OpenCodeProvider {
         files
     }
 
-    /// Find skills from .opencode/skills/*/SKILL.md
-    fn find_skill_files(&self) -> Vec<PathBuf> {
-        let mut skill_files = Vec::new();
-
-        // Check ~/.opencode/skills/ and ~/.config/opencode/skills/
-        let skill_dirs = [
+    /// Return directories to scan for SKILL.md files.
+    fn skill_directories(&self) -> Vec<PathBuf> {
+        let candidates = [
             self.config_path.join("skills"),
             dirs::home_dir()
                 .map(|h| h.join(".opencode").join("skills"))
                 .unwrap_or_default(),
         ];
 
-        for skills_dir in &skill_dirs {
-            if !skills_dir.exists() {
-                continue;
-            }
-            if let Ok(entries) = fs::read_dir(skills_dir) {
-                for entry in entries.filter_map(|e| e.ok()) {
-                    let skill_md = entry.path().join("SKILL.md");
-                    if skill_md.exists() {
-                        skill_files.push(skill_md);
-                    }
-                }
-            }
-        }
-
-        skill_files
+        candidates.into_iter().filter(|d| d.exists()).collect()
     }
 
     /// Find command files from .opencode/commands/*.md
@@ -163,10 +146,9 @@ impl Provider for OpenCodeProvider {
         let has_sessions = self.has_any_sessions();
         let config_file = self.find_config_file();
         let agents_files = self.find_agents_md_files();
-        let skill_files = self.find_skill_files();
+        let has_skill_dirs = !self.skill_directories().is_empty();
         let command_files = self.find_command_files();
 
-        // Check for MCP servers in config
         let has_mcp = config_file
             .as_ref()
             .and_then(|p| fs::read_to_string(p).ok())
@@ -186,7 +168,7 @@ impl Provider for OpenCodeProvider {
                 has_sessions,
                 has_instructions: !agents_files.is_empty(),
                 has_config: config_file.is_some(),
-                has_skills: !skill_files.is_empty() || has_mcp,
+                has_skills: has_skill_dirs || has_mcp,
                 has_plans: false,
                 has_hooks: false,
                 has_commands: !command_files.is_empty(),
@@ -361,29 +343,9 @@ impl Provider for OpenCodeProvider {
     fn list_skills(&self) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
         let mut skills = Vec::new();
 
-        // Skill files: .opencode/skills/*/SKILL.md
-        for skill_path in self.find_skill_files() {
-            let content = fs::read_to_string(&skill_path).unwrap_or_default();
-            let (frontmatter, _body) = parse_frontmatter(&content);
-
-            let name = frontmatter.get("name").cloned().unwrap_or_else(|| {
-                skill_path
-                    .parent()
-                    .and_then(|p| p.file_name())
-                    .and_then(|f| f.to_str())
-                    .unwrap_or("unknown")
-                    .to_string()
-            });
-
-            let description = frontmatter.get("description").cloned();
-
-            skills.push(SkillEntry {
-                name,
-                path: skill_path.to_string_lossy().to_string(),
-                description,
-                content,
-                frontmatter,
-            });
+        // Scan all skill directories for SKILL.md files
+        for skills_dir in self.skill_directories() {
+            skills.extend(scan_skill_md_files(&skills_dir)?);
         }
 
         // MCP servers from config
@@ -392,51 +354,10 @@ impl Provider for OpenCodeProvider {
                 if let Ok(config) = serde_json::from_str::<serde_json::Value>(&content) {
                     if let Some(mcp_servers) = config.get("mcpServers").and_then(|v| v.as_object())
                     {
-                        for (name, server_config) in mcp_servers {
-                            let command = server_config
-                                .get("command")
-                                .and_then(|c| c.as_str())
-                                .unwrap_or("")
-                                .to_string();
-
-                            let args = server_config
-                                .get("args")
-                                .and_then(|a| a.as_array())
-                                .map(|arr| {
-                                    arr.iter()
-                                        .filter_map(|v| v.as_str())
-                                        .collect::<Vec<_>>()
-                                        .join(" ")
-                                })
-                                .unwrap_or_default();
-
-                            let description = if !command.is_empty() {
-                                Some(
-                                    format!("MCP Server: {} {}", command, args)
-                                        .trim()
-                                        .to_string(),
-                                )
-                            } else {
-                                Some("MCP Server".to_string())
-                            };
-
-                            let skill_content =
-                                serde_json::to_string_pretty(server_config).unwrap_or_default();
-
-                            let mut frontmatter = HashMap::new();
-                            frontmatter.insert("type".to_string(), "mcp_server".to_string());
-                            if !command.is_empty() {
-                                frontmatter.insert("command".to_string(), command);
-                            }
-
-                            skills.push(SkillEntry {
-                                name: name.clone(),
-                                path: config_path.to_string_lossy().to_string(),
-                                description,
-                                content: skill_content,
-                                frontmatter,
-                            });
-                        }
+                        skills.extend(parse_mcp_servers_json(
+                            mcp_servers,
+                            &config_path.to_string_lossy(),
+                        ));
                     }
                 }
             }
@@ -457,20 +378,11 @@ impl Provider for OpenCodeProvider {
                 .unwrap_or("unknown")
                 .to_string();
 
-            let description = content.lines().find(|l| !l.trim().is_empty()).map(|l| {
-                let l = l.trim();
-                if l.starts_with('#') {
-                    l.trim_start_matches('#').trim().to_string()
-                } else {
-                    l.to_string()
-                }
-            });
-
             commands.push(CommandEntry {
                 name,
                 path: cmd_path.to_string_lossy().to_string(),
+                description: description_from_first_line(&content),
                 content,
-                description,
             });
         }
 
@@ -482,7 +394,7 @@ impl Provider for OpenCodeProvider {
 // --- OpenCode file-based helpers ---
 
 /// Recursively compute the total size of files in a directory.
-fn dir_size_recursive(path: &PathBuf) -> u64 {
+fn dir_size_recursive(path: &Path) -> u64 {
     if !path.exists() {
         return 0;
     }
@@ -828,7 +740,7 @@ mod tests {
     #[test]
     fn dir_size_empty() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(dir_size_recursive(&dir.path().to_path_buf()), 0);
+        assert_eq!(dir_size_recursive(dir.path()), 0);
     }
 
     #[test]
@@ -836,7 +748,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("a.txt"), "hello").unwrap(); // 5 bytes
         std::fs::write(dir.path().join("b.txt"), "world!").unwrap(); // 6 bytes
-        assert_eq!(dir_size_recursive(&dir.path().to_path_buf()), 11);
+        assert_eq!(dir_size_recursive(dir.path()), 11);
     }
 
     #[test]
@@ -852,7 +764,7 @@ mod tests {
         std::fs::create_dir(&sub).unwrap();
         std::fs::write(dir.path().join("a.txt"), "aaa").unwrap(); // 3
         std::fs::write(sub.join("b.txt"), "bbbb").unwrap(); // 4
-        assert_eq!(dir_size_recursive(&dir.path().to_path_buf()), 7);
+        assert_eq!(dir_size_recursive(dir.path()), 7);
     }
 
     // --- info ---

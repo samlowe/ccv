@@ -2,7 +2,6 @@ use super::*;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use walkdir::WalkDir;
 
 pub struct GeminiProvider {
     /// Path to ~/.gemini
@@ -192,89 +191,17 @@ impl Provider for GeminiProvider {
                     if let Some(mcp_servers) =
                         settings.get("mcpServers").and_then(|v| v.as_object())
                     {
-                        for (name, server_config) in mcp_servers {
-                            let command = server_config
-                                .get("command")
-                                .and_then(|c| c.as_str())
-                                .unwrap_or("")
-                                .to_string();
-
-                            let args = server_config
-                                .get("args")
-                                .and_then(|a| a.as_array())
-                                .map(|arr| {
-                                    arr.iter()
-                                        .filter_map(|v| v.as_str())
-                                        .collect::<Vec<_>>()
-                                        .join(" ")
-                                })
-                                .unwrap_or_default();
-
-                            let description = if !command.is_empty() {
-                                Some(
-                                    format!("MCP Server: {} {}", command, args)
-                                        .trim()
-                                        .to_string(),
-                                )
-                            } else {
-                                Some("MCP Server".to_string())
-                            };
-
-                            let skill_content =
-                                serde_json::to_string_pretty(server_config).unwrap_or_default();
-
-                            let mut frontmatter = HashMap::new();
-                            frontmatter.insert("type".to_string(), "mcp_server".to_string());
-                            if !command.is_empty() {
-                                frontmatter.insert("command".to_string(), command);
-                            }
-
-                            skills.push(SkillEntry {
-                                name: name.clone(),
-                                path: settings_path.to_string_lossy().to_string(),
-                                description,
-                                content: skill_content,
-                                frontmatter,
-                            });
-                        }
+                        skills.extend(parse_mcp_servers_json(
+                            mcp_servers,
+                            &settings_path.to_string_lossy(),
+                        ));
                     }
                 }
             }
         }
 
         // SKILL.md files from skills/ directory
-        let skills_dir = self.path.join("skills");
-        if skills_dir.exists() {
-            for entry in WalkDir::new(&skills_dir)
-                .min_depth(1)
-                .into_iter()
-                .filter_map(|e| e.ok())
-            {
-                let path = entry.path();
-                if path.file_name().and_then(|f| f.to_str()) == Some("SKILL.md") {
-                    let content = fs::read_to_string(path)?;
-                    let (frontmatter, _body) = parse_frontmatter(&content);
-
-                    let name = frontmatter.get("name").cloned().unwrap_or_else(|| {
-                        path.parent()
-                            .and_then(|p| p.file_name())
-                            .and_then(|f| f.to_str())
-                            .unwrap_or("unknown")
-                            .to_string()
-                    });
-
-                    let description = frontmatter.get("description").cloned();
-
-                    skills.push(SkillEntry {
-                        name,
-                        path: path.to_string_lossy().to_string(),
-                        description,
-                        content,
-                        frontmatter,
-                    });
-                }
-            }
-        }
+        skills.extend(scan_skill_md_files(&self.path.join("skills"))?);
 
         skills.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(skills)
@@ -302,20 +229,14 @@ fn parse_gemini_session_summary(path: &Path) -> GeminiSessionSummary {
 
     let mut summary = GeminiSessionSummary::default();
 
-    // Gemini sessions are arrays of Content objects: [{role, parts: [{text}]}]
-    let messages = if let Some(arr) = value.as_array() {
-        arr.clone()
-    } else if let Some(arr) = value.get("messages").and_then(|m| m.as_array()) {
-        arr.clone()
-    } else if let Some(arr) = value.get("history").and_then(|h| h.as_array()) {
-        arr.clone()
-    } else {
+    let messages = extract_gemini_message_array(&value);
+    let Some(messages) = messages else {
         return summary;
     };
 
     summary.message_count = messages.len();
 
-    for msg in &messages {
+    for msg in messages {
         let raw_role = gemini_msg_role(msg);
         if raw_role == "user" {
             if let Some(text) = extract_gemini_text(msg) {
@@ -332,6 +253,15 @@ fn parse_gemini_session_summary(path: &Path) -> GeminiSessionSummary {
     }
 
     summary
+}
+
+/// Extract the message array from a Gemini session value.
+/// Handles three formats: top-level array, "messages" key, or "history" key.
+fn extract_gemini_message_array(value: &serde_json::Value) -> Option<&Vec<serde_json::Value>> {
+    value
+        .as_array()
+        .or_else(|| value.get("messages").and_then(|m| m.as_array()))
+        .or_else(|| value.get("history").and_then(|h| h.as_array()))
 }
 
 /// Extract the role from a Gemini message, handling both old format ("role") and new format ("type").
@@ -387,18 +317,11 @@ fn load_gemini_session(path: &Path) -> Result<Vec<SessionMessage>, Box<dyn std::
     let value: serde_json::Value = serde_json::from_str(&content)?;
     let mut messages = Vec::new();
 
-    // Try multiple formats for the message array
-    let msg_array = if let Some(arr) = value.as_array() {
-        arr.clone()
-    } else if let Some(arr) = value.get("messages").and_then(|m| m.as_array()) {
-        arr.clone()
-    } else if let Some(arr) = value.get("history").and_then(|h| h.as_array()) {
-        arr.clone()
-    } else {
+    let Some(msg_array) = extract_gemini_message_array(&value) else {
         return Ok(messages);
     };
 
-    for msg in &msg_array {
+    for msg in msg_array {
         let raw_role = gemini_msg_role(msg);
         let effective_role = normalize_gemini_role(raw_role);
         let timestamp = msg
