@@ -140,47 +140,53 @@ impl Provider for CursorProvider {
                             .unwrap_or(project_dir_name)
                             .to_string();
 
-                        if let Ok(transcript_entries) = fs::read_dir(&transcripts_dir) {
-                            for t_entry in transcript_entries.filter_map(|e| e.ok()) {
-                                let t_path = t_entry.path();
-                                if !t_path.is_file() {
-                                    continue;
-                                }
-
-                                let ext = t_path.extension().and_then(|e| e.to_str()).unwrap_or("");
-                                if ext != "txt" {
-                                    continue;
-                                }
-
-                                let metadata = match fs::metadata(&t_path) {
-                                    Ok(m) => m,
-                                    Err(_) => continue,
-                                };
-                                let size_bytes = metadata.len();
-
-                                let session_id = t_path
-                                    .file_stem()
-                                    .and_then(|f| f.to_str())
-                                    .unwrap_or("unknown")
-                                    .to_string();
-
-                                let modified = metadata.modified().ok().map(|t| {
-                                    let datetime: chrono::DateTime<chrono::Utc> = t.into();
-                                    datetime.to_rfc3339()
-                                });
-
-                                let summary = parse_agent_transcript_summary(&t_path);
-
-                                sessions.push(SessionEntry {
-                                    id: session_id,
-                                    path: t_path.to_string_lossy().to_string(),
-                                    project: project_name.clone(),
-                                    timestamp: modified,
-                                    first_message: summary.first_message,
-                                    message_count: summary.message_count,
-                                    size_bytes,
-                                });
+                        for t_entry in WalkDir::new(&transcripts_dir)
+                            .min_depth(1)
+                            .into_iter()
+                            .filter_map(|e| e.ok())
+                        {
+                            let t_path = t_entry.path().to_path_buf();
+                            if !t_path.is_file() {
+                                continue;
                             }
+
+                            let ext = t_path.extension().and_then(|e| e.to_str()).unwrap_or("");
+                            if ext != "txt" && ext != "jsonl" {
+                                continue;
+                            }
+
+                            let metadata = match fs::metadata(&t_path) {
+                                Ok(m) => m,
+                                Err(_) => continue,
+                            };
+                            let size_bytes = metadata.len();
+
+                            let session_id = t_path
+                                .file_stem()
+                                .and_then(|f| f.to_str())
+                                .unwrap_or("unknown")
+                                .to_string();
+
+                            let modified = metadata.modified().ok().map(|t| {
+                                let datetime: chrono::DateTime<chrono::Utc> = t.into();
+                                datetime.to_rfc3339()
+                            });
+
+                            let summary = if ext == "jsonl" {
+                                parse_jsonl_transcript_summary(&t_path)
+                            } else {
+                                parse_agent_transcript_summary(&t_path)
+                            };
+
+                            sessions.push(SessionEntry {
+                                id: session_id,
+                                path: t_path.to_string_lossy().to_string(),
+                                project: project_name.clone(),
+                                timestamp: modified,
+                                first_message: summary.first_message,
+                                message_count: summary.message_count,
+                                size_bytes,
+                            });
                         }
                     }
                 }
@@ -195,10 +201,10 @@ impl Provider for CursorProvider {
 
     fn load_session(&self, path: &str) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
         let p = Path::new(path);
-        if p.extension().and_then(|e| e.to_str()) == Some("txt") {
-            load_agent_transcript(p)
-        } else {
-            load_cursor_session(p)
+        match p.extension().and_then(|e| e.to_str()) {
+            Some("txt") => load_agent_transcript(p),
+            Some("jsonl") => load_jsonl_transcript(p),
+            _ => load_cursor_session(p),
         }
     }
 
@@ -914,6 +920,120 @@ fn load_agent_transcript(path: &Path) -> Result<Vec<SessionMessage>, Box<dyn std
     Ok(messages)
 }
 
+// --- Agent transcript (.jsonl) parsing ---
+// Newer Cursor versions store agent transcripts as JSONL files where each line is:
+//   {"role": "user"|"assistant", "message": {"content": [{"type": "text", "text": "..."}]}}
+
+fn parse_jsonl_transcript_summary(path: &Path) -> AgentTranscriptSummary {
+    use std::io::{BufRead, BufReader};
+
+    let file = match fs::File::open(path) {
+        Ok(f) => f,
+        Err(_) => return AgentTranscriptSummary::default(),
+    };
+
+    let mut summary = AgentTranscriptSummary::default();
+
+    for line in BufReader::new(file).lines() {
+        let line = match line {
+            Ok(l) if !l.trim().is_empty() => l,
+            _ => continue,
+        };
+
+        let entry: serde_json::Value = match serde_json::from_str(&line) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+
+        let role = entry.get("role").and_then(|r| r.as_str()).unwrap_or("");
+        if role != "user" && role != "assistant" {
+            continue;
+        }
+
+        let text = extract_jsonl_message_text(&entry);
+        if text.is_none() {
+            continue;
+        }
+
+        summary.message_count += 1;
+
+        if summary.first_message.is_none() && role == "user" {
+            if let Some(ref t) = text {
+                summary.first_message = Some(if t.len() > 200 {
+                    format!("{}...", safe_truncate(t, 200))
+                } else {
+                    t.clone()
+                });
+            }
+        }
+    }
+
+    summary
+}
+
+fn load_jsonl_transcript(path: &Path) -> Result<Vec<SessionMessage>, Box<dyn std::error::Error>> {
+    use std::io::{BufRead, BufReader};
+
+    let file = fs::File::open(path)?;
+    let mut messages = Vec::new();
+
+    for line in BufReader::new(file).lines() {
+        let line = match line {
+            Ok(l) if !l.trim().is_empty() => l,
+            _ => continue,
+        };
+
+        let entry: serde_json::Value = match serde_json::from_str(&line) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+
+        let role = match entry.get("role").and_then(|r| r.as_str()) {
+            Some("user") => "user",
+            Some("assistant") => "assistant",
+            _ => continue,
+        };
+
+        if let Some(text) = extract_jsonl_message_text(&entry) {
+            if !text.is_empty() {
+                messages.push(SessionMessage {
+                    role: role.to_string(),
+                    content: text,
+                    timestamp: None,
+                    message_type: "text".to_string(),
+                    tool_use: None,
+                    tool_result: None,
+                });
+            }
+        }
+    }
+
+    Ok(messages)
+}
+
+/// Extract text from a JSONL transcript entry.
+/// Format: {"role": "...", "message": {"content": [{"type": "text", "text": "..."}]}}
+fn extract_jsonl_message_text(entry: &serde_json::Value) -> Option<String> {
+    let content = entry.get("message")?.get("content")?.as_array()?;
+    let text: String = content
+        .iter()
+        .filter_map(|item| {
+            if item.get("type").and_then(|t| t.as_str()) == Some("text") {
+                item.get("text").and_then(|t| t.as_str()).map(String::from)
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    if text.is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1258,5 +1378,110 @@ mod tests {
         std::fs::write(&path, "").unwrap();
         let messages = load_agent_transcript(&path).unwrap();
         assert!(messages.is_empty());
+    }
+
+    // --- JSONL transcript summary ---
+
+    #[test]
+    fn jsonl_summary_basic() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.jsonl");
+        std::fs::write(
+            &path,
+            r#"{"role":"user","message":{"content":[{"type":"text","text":"Fix the bug"}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"Sure, fixing it now."}]}}
+"#,
+        )
+        .unwrap();
+        let summary = parse_jsonl_transcript_summary(&path);
+        assert_eq!(summary.message_count, 2);
+        assert_eq!(summary.first_message.unwrap(), "Fix the bug");
+    }
+
+    #[test]
+    fn jsonl_summary_empty_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.jsonl");
+        std::fs::write(&path, "").unwrap();
+        let summary = parse_jsonl_transcript_summary(&path);
+        assert_eq!(summary.message_count, 0);
+        assert!(summary.first_message.is_none());
+    }
+
+    #[test]
+    fn jsonl_summary_skips_invalid_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.jsonl");
+        std::fs::write(
+            &path,
+            r#"not valid json
+{"role":"user","message":{"content":[{"type":"text","text":"Hello"}]}}
+"#,
+        )
+        .unwrap();
+        let summary = parse_jsonl_transcript_summary(&path);
+        assert_eq!(summary.message_count, 1);
+        assert_eq!(summary.first_message.unwrap(), "Hello");
+    }
+
+    // --- JSONL transcript loading ---
+
+    #[test]
+    fn load_jsonl_basic() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.jsonl");
+        std::fs::write(
+            &path,
+            r#"{"role":"user","message":{"content":[{"type":"text","text":"What is 2+2?"}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"4"}]}}
+"#,
+        )
+        .unwrap();
+        let messages = load_jsonl_transcript(&path).unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].role, "user");
+        assert_eq!(messages[0].content, "What is 2+2?");
+        assert_eq!(messages[1].role, "assistant");
+        assert_eq!(messages[1].content, "4");
+    }
+
+    #[test]
+    fn load_jsonl_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.jsonl");
+        std::fs::write(&path, "").unwrap();
+        let messages = load_jsonl_transcript(&path).unwrap();
+        assert!(messages.is_empty());
+    }
+
+    #[test]
+    fn load_jsonl_skips_unknown_roles() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.jsonl");
+        std::fs::write(
+            &path,
+            r#"{"role":"system","message":{"content":[{"type":"text","text":"System prompt"}]}}
+{"role":"user","message":{"content":[{"type":"text","text":"Hello"}]}}
+"#,
+        )
+        .unwrap();
+        let messages = load_jsonl_transcript(&path).unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].role, "user");
+    }
+
+    #[test]
+    fn load_jsonl_multi_content_blocks() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.jsonl");
+        std::fs::write(
+            &path,
+            r#"{"role":"assistant","message":{"content":[{"type":"text","text":"Part 1"},{"type":"text","text":"Part 2"}]}}
+"#,
+        )
+        .unwrap();
+        let messages = load_jsonl_transcript(&path).unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].content, "Part 1\nPart 2");
     }
 }
