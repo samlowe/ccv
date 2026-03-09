@@ -333,171 +333,201 @@ fn load_gemini_session(path: &Path) -> Result<Vec<SessionMessage>, Box<dyn std::
         let mut tool_uses = Vec::new();
         let mut tool_results = Vec::new();
 
-        // Old format: parts: [{text, functionCall, functionResponse}]
-        if let Some(parts) = msg.get("parts").and_then(|p| p.as_array()) {
-            for part in parts {
-                if let Some(text) = part.get("text").and_then(|t| t.as_str()) {
-                    if !text.trim().is_empty() {
-                        text_parts.push(text.to_string());
-                    }
-                }
+        // Old format: parts array with text, functionCall, functionResponse
+        extract_gemini_parts(msg, &mut text_parts, &mut tool_uses, &mut tool_results);
 
-                if let Some(fc) = part.get("functionCall") {
-                    let name = fc
-                        .get("name")
-                        .and_then(|n| n.as_str())
-                        .unwrap_or("unknown")
-                        .to_string();
-                    let args = fc
-                        .get("args")
-                        .map(|a| {
-                            let s = serde_json::to_string_pretty(a).unwrap_or_default();
-                            if s.len() > 500 {
-                                format!("{}...", safe_truncate(&s, 500))
-                            } else {
-                                s
-                            }
-                        })
-                        .unwrap_or_default();
-
-                    tool_uses.push(ToolUseInfo {
-                        name,
-                        input_preview: args,
-                    });
-                }
-
-                if let Some(fr) = part.get("functionResponse") {
-                    let response = fr
-                        .get("response")
-                        .map(|r| {
-                            if let Some(s) = r.as_str() {
-                                s.to_string()
-                            } else {
-                                serde_json::to_string_pretty(r).unwrap_or_default()
-                            }
-                        })
-                        .unwrap_or_default();
-                    if !response.is_empty() {
-                        let truncated = if response.len() > 2000 {
-                            format!("{}...", safe_truncate(&response, 2000))
-                        } else {
-                            response
-                        };
-                        tool_results.push(truncated);
-                    }
-                }
-            }
-        }
-
-        // New format: content is a string or array of {text} objects
+        // New format: content field (only if parts didn't yield text)
         if text_parts.is_empty() {
-            if let Some(content) = msg.get("content") {
-                if let Some(s) = content.as_str() {
-                    if !s.trim().is_empty() {
-                        text_parts.push(s.to_string());
-                    }
-                } else if let Some(arr) = content.as_array() {
-                    for item in arr {
-                        if let Some(text) = item.get("text").and_then(|t| t.as_str()) {
-                            if !text.trim().is_empty() {
-                                text_parts.push(text.to_string());
-                            }
-                        }
-                    }
-                }
-            }
+            extract_gemini_content_text(msg, &mut text_parts);
         }
 
         // New format: toolCalls array at message level
-        if let Some(tool_calls) = msg.get("toolCalls").and_then(|tc| tc.as_array()) {
-            for tc in tool_calls {
-                let name = tc
-                    .get("name")
-                    .and_then(|n| n.as_str())
-                    .or_else(|| tc.get("displayName").and_then(|n| n.as_str()))
-                    .unwrap_or("unknown")
-                    .to_string();
-                let args = tc
-                    .get("args")
-                    .map(|a| {
-                        let s = serde_json::to_string_pretty(a).unwrap_or_default();
-                        if s.len() > 500 {
-                            format!("{}...", safe_truncate(&s, 500))
-                        } else {
-                            s
-                        }
-                    })
-                    .unwrap_or_default();
+        extract_gemini_tool_calls(msg, &mut tool_uses, &mut tool_results);
 
-                tool_uses.push(ToolUseInfo {
-                    name,
-                    input_preview: args,
-                });
-
-                // Extract tool results from the nested result array
-                if let Some(results) = tc.get("result").and_then(|r| r.as_array()) {
-                    for res in results {
-                        if let Some(fr) = res.get("functionResponse") {
-                            let response = fr
-                                .get("response")
-                                .and_then(|r| r.get("output"))
-                                .map(|r| {
-                                    if let Some(s) = r.as_str() {
-                                        s.to_string()
-                                    } else {
-                                        serde_json::to_string_pretty(r).unwrap_or_default()
-                                    }
-                                })
-                                .unwrap_or_default();
-                            if !response.is_empty() {
-                                let truncated = if response.len() > 2000 {
-                                    format!("{}...", safe_truncate(&response, 2000))
-                                } else {
-                                    response
-                                };
-                                tool_results.push(truncated);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if !text_parts.is_empty() {
-            messages.push(SessionMessage {
-                role: effective_role.to_string(),
-                content: text_parts.join("\n"),
-                timestamp: timestamp.clone(),
-                message_type: "text".to_string(),
-                tool_use: None,
-                tool_result: None,
-            });
-        }
-
-        for tu in tool_uses {
-            messages.push(SessionMessage {
-                role: effective_role.to_string(),
-                content: String::new(),
-                timestamp: timestamp.clone(),
-                message_type: "tool_use".to_string(),
-                tool_use: Some(tu),
-                tool_result: None,
-            });
-        }
-
-        for tr in tool_results {
-            messages.push(SessionMessage {
-                role: effective_role.to_string(),
-                content: String::new(),
-                timestamp: timestamp.clone(),
-                message_type: "tool_result".to_string(),
-                tool_use: None,
-                tool_result: Some(tr),
-            });
-        }
+        emit_gemini_messages(
+            effective_role,
+            &timestamp,
+            text_parts,
+            tool_uses,
+            tool_results,
+            &mut messages,
+        );
     }
 
     Ok(messages)
+}
+
+/// Extract text, function calls, and function responses from old-format parts array.
+fn extract_gemini_parts(
+    msg: &serde_json::Value,
+    text_parts: &mut Vec<String>,
+    tool_uses: &mut Vec<ToolUseInfo>,
+    tool_results: &mut Vec<String>,
+) {
+    let parts = match msg.get("parts").and_then(|p| p.as_array()) {
+        Some(p) => p,
+        None => return,
+    };
+
+    for part in parts {
+        if let Some(text) = part.get("text").and_then(|t| t.as_str()) {
+            if !text.trim().is_empty() {
+                text_parts.push(text.to_string());
+            }
+        }
+        if let Some(fc) = part.get("functionCall") {
+            tool_uses.push(parse_gemini_function_call(fc));
+        }
+        if let Some(fr) = part.get("functionResponse") {
+            if let Some(text) = extract_gemini_response_text(fr.get("response")) {
+                tool_results.push(text);
+            }
+        }
+    }
+}
+
+/// Extract text from new-format content field (string or array).
+fn extract_gemini_content_text(msg: &serde_json::Value, text_parts: &mut Vec<String>) {
+    let content = match msg.get("content") {
+        Some(c) => c,
+        None => return,
+    };
+    if let Some(s) = content.as_str() {
+        if !s.trim().is_empty() {
+            text_parts.push(s.to_string());
+        }
+    } else if let Some(arr) = content.as_array() {
+        for item in arr {
+            if let Some(text) = item.get("text").and_then(|t| t.as_str()) {
+                if !text.trim().is_empty() {
+                    text_parts.push(text.to_string());
+                }
+            }
+        }
+    }
+}
+
+/// Extract tool calls and their nested results from new-format toolCalls array.
+fn extract_gemini_tool_calls(
+    msg: &serde_json::Value,
+    tool_uses: &mut Vec<ToolUseInfo>,
+    tool_results: &mut Vec<String>,
+) {
+    let tool_calls = match msg.get("toolCalls").and_then(|tc| tc.as_array()) {
+        Some(tc) => tc,
+        None => return,
+    };
+
+    for tc in tool_calls {
+        let name = tc
+            .get("name")
+            .and_then(|n| n.as_str())
+            .or_else(|| tc.get("displayName").and_then(|n| n.as_str()))
+            .unwrap_or("unknown")
+            .to_string();
+        let args = format_gemini_args(tc.get("args"));
+        tool_uses.push(ToolUseInfo {
+            name,
+            input_preview: args,
+        });
+
+        // Nested results: result[].functionResponse.response.output
+        for res in tc
+            .get("result")
+            .and_then(|r| r.as_array())
+            .into_iter()
+            .flatten()
+        {
+            if let Some(fr) = res.get("functionResponse") {
+                let output = fr.get("response").and_then(|r| r.get("output"));
+                if let Some(text) = extract_gemini_response_text(output) {
+                    tool_results.push(text);
+                }
+            }
+        }
+    }
+}
+
+fn parse_gemini_function_call(fc: &serde_json::Value) -> ToolUseInfo {
+    let name = fc
+        .get("name")
+        .and_then(|n| n.as_str())
+        .unwrap_or("unknown")
+        .to_string();
+    ToolUseInfo {
+        name,
+        input_preview: format_gemini_args(fc.get("args")),
+    }
+}
+
+fn format_gemini_args(args: Option<&serde_json::Value>) -> String {
+    args.map(|a| {
+        let s = serde_json::to_string_pretty(a).unwrap_or_default();
+        if s.len() > 500 {
+            format!("{}...", safe_truncate(&s, 500))
+        } else {
+            s
+        }
+    })
+    .unwrap_or_default()
+}
+
+/// Extract and truncate response text from a Gemini function response value.
+fn extract_gemini_response_text(response: Option<&serde_json::Value>) -> Option<String> {
+    let r = response?;
+    let text = if let Some(s) = r.as_str() {
+        s.to_string()
+    } else {
+        serde_json::to_string_pretty(r).unwrap_or_default()
+    };
+    if text.is_empty() {
+        return None;
+    }
+    Some(if text.len() > 2000 {
+        format!("{}...", safe_truncate(&text, 2000))
+    } else {
+        text
+    })
+}
+
+fn emit_gemini_messages(
+    role: &str,
+    timestamp: &Option<String>,
+    text_parts: Vec<String>,
+    tool_uses: Vec<ToolUseInfo>,
+    tool_results: Vec<String>,
+    messages: &mut Vec<SessionMessage>,
+) {
+    if !text_parts.is_empty() {
+        messages.push(SessionMessage {
+            role: role.to_string(),
+            content: text_parts.join("\n"),
+            timestamp: timestamp.clone(),
+            message_type: "text".to_string(),
+            tool_use: None,
+            tool_result: None,
+        });
+    }
+    for tu in tool_uses {
+        messages.push(SessionMessage {
+            role: role.to_string(),
+            content: String::new(),
+            timestamp: timestamp.clone(),
+            message_type: "tool_use".to_string(),
+            tool_use: Some(tu),
+            tool_result: None,
+        });
+    }
+    for tr in tool_results {
+        messages.push(SessionMessage {
+            role: role.to_string(),
+            content: String::new(),
+            timestamp: timestamp.clone(),
+            message_type: "tool_result".to_string(),
+            tool_use: None,
+            tool_result: Some(tr),
+        });
+    }
 }
 
 #[cfg(test)]

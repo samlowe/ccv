@@ -440,174 +440,18 @@ fn load_codex_session(path: &Path) -> Result<Vec<SessionMessage>, Box<dyn std::e
         match line_type {
             "event_msg" => {
                 if let Some(p) = payload {
-                    let event_type = p.get("type").and_then(|t| t.as_str()).unwrap_or("");
-                    match event_type {
-                        "user_message" => {
-                            let msg = p.get("message").and_then(|m| m.as_str()).unwrap_or("");
-                            if !msg.is_empty() {
-                                messages.push(SessionMessage {
-                                    role: "user".to_string(),
-                                    content: msg.to_string(),
-                                    timestamp: timestamp.clone(),
-                                    message_type: "text".to_string(),
-                                    tool_use: None,
-                                    tool_result: None,
-                                });
-                            }
-                        }
-                        "agent_message" => {
-                            let msg = p.get("message").and_then(|m| m.as_str()).unwrap_or("");
-                            if !msg.is_empty() {
-                                messages.push(SessionMessage {
-                                    role: "assistant".to_string(),
-                                    content: msg.to_string(),
-                                    timestamp: timestamp.clone(),
-                                    message_type: "text".to_string(),
-                                    tool_use: None,
-                                    tool_result: None,
-                                });
-                            }
-                        }
-                        "exec_command_begin" => {
-                            let cmd = p
-                                .get("command")
-                                .and_then(|c| c.as_array())
-                                .map(|arr| {
-                                    arr.iter()
-                                        .filter_map(|v| v.as_str())
-                                        .collect::<Vec<_>>()
-                                        .join(" ")
-                                })
-                                .or_else(|| {
-                                    p.get("command").and_then(|c| c.as_str()).map(String::from)
-                                })
-                                .unwrap_or_else(|| "shell".to_string());
-                            messages.push(SessionMessage {
-                                role: "assistant".to_string(),
-                                content: String::new(),
-                                timestamp: timestamp.clone(),
-                                message_type: "tool_use".to_string(),
-                                tool_use: Some(ToolUseInfo {
-                                    name: "shell".to_string(),
-                                    input_preview: truncate_string(&cmd, 500),
-                                }),
-                                tool_result: None,
-                            });
-                        }
-                        "exec_command_end" => {
-                            let output = p
-                                .get("aggregated_output")
-                                .and_then(|o| o.as_str())
-                                .unwrap_or("");
-                            let exit_code = p
-                                .get("exit_code")
-                                .and_then(|e| e.as_i64())
-                                .map(|c| format!(" (exit {})", c))
-                                .unwrap_or_default();
-                            if !output.is_empty() {
-                                messages.push(SessionMessage {
-                                    role: "assistant".to_string(),
-                                    content: String::new(),
-                                    timestamp: timestamp.clone(),
-                                    message_type: "tool_result".to_string(),
-                                    tool_use: None,
-                                    tool_result: Some(truncate_string(
-                                        &format!("{}{}", output, exit_code),
-                                        2000,
-                                    )),
-                                });
-                            }
-                        }
-                        _ => {} // Skip turn_started, turn_complete, token_count, etc.
-                    }
+                    handle_codex_event_msg(p, &timestamp, &mut messages);
                 }
             }
             "response_item" => {
                 if let Some(p) = payload {
-                    let item_type = p.get("type").and_then(|t| t.as_str()).unwrap_or("");
-                    match item_type {
-                        "message" => {
-                            let role = p
-                                .get("role")
-                                .and_then(|r| r.as_str())
-                                .unwrap_or("assistant");
-                            let text = extract_content_items_text(p);
-                            if !text.is_empty() {
-                                messages.push(SessionMessage {
-                                    role: role.to_string(),
-                                    content: text,
-                                    timestamp: timestamp.clone(),
-                                    message_type: "text".to_string(),
-                                    tool_use: None,
-                                    tool_result: None,
-                                });
-                            }
-                        }
-                        "function_call" | "local_shell_call" | "custom_tool_call" => {
-                            let name = p
-                                .get("name")
-                                .and_then(|n| n.as_str())
-                                .unwrap_or("tool")
-                                .to_string();
-                            let input_preview = p
-                                .get("arguments")
-                                .or_else(|| p.get("input"))
-                                .map(|v| truncate_preview(v, 500))
-                                .or_else(|| {
-                                    // local_shell_call has action.command
-                                    p.get("action")
-                                        .and_then(|a| a.get("command"))
-                                        .map(|v| truncate_preview(v, 500))
-                                })
-                                .unwrap_or_default();
-                            messages.push(SessionMessage {
-                                role: "assistant".to_string(),
-                                content: String::new(),
-                                timestamp: timestamp.clone(),
-                                message_type: "tool_use".to_string(),
-                                tool_use: Some(ToolUseInfo {
-                                    name,
-                                    input_preview,
-                                }),
-                                tool_result: None,
-                            });
-                        }
-                        "function_call_output" | "custom_tool_call_output" => {
-                            let output_text = p
-                                .get("output")
-                                .map(|o| {
-                                    // output can be string or {body, success}
-                                    if let Some(s) = o.as_str() {
-                                        s.to_string()
-                                    } else if let Some(body) =
-                                        o.get("body").and_then(|b| b.as_str())
-                                    {
-                                        body.to_string()
-                                    } else {
-                                        serde_json::to_string_pretty(o).unwrap_or_default()
-                                    }
-                                })
-                                .unwrap_or_default();
-                            if !output_text.is_empty() {
-                                messages.push(SessionMessage {
-                                    role: "assistant".to_string(),
-                                    content: String::new(),
-                                    timestamp: timestamp.clone(),
-                                    message_type: "tool_result".to_string(),
-                                    tool_use: None,
-                                    tool_result: Some(truncate_string(&output_text, 2000)),
-                                });
-                            }
-                        }
-                        _ => {} // Skip reasoning, web_search_call, etc.
-                    }
+                    handle_codex_response_item(p, &timestamp, &mut messages);
                 }
             }
             _ => {
-                // Legacy format fallback: bare ResponseItem without RolloutLine wrapper
+                // Legacy format: bare ResponseItem without RolloutLine wrapper
                 let role = value.get("role").and_then(|r| r.as_str()).unwrap_or("");
-                let item_type = value.get("type").and_then(|t| t.as_str()).unwrap_or("");
-                if item_type == "message" && !role.is_empty() {
+                if line_type == "message" && !role.is_empty() {
                     let text = extract_content_items_text(&value);
                     if !text.is_empty() {
                         messages.push(SessionMessage {
@@ -625,6 +469,165 @@ fn load_codex_session(path: &Path) -> Result<Vec<SessionMessage>, Box<dyn std::e
     }
 
     Ok(messages)
+}
+
+fn handle_codex_event_msg(
+    p: &serde_json::Value,
+    timestamp: &Option<String>,
+    messages: &mut Vec<SessionMessage>,
+) {
+    let event_type = p.get("type").and_then(|t| t.as_str()).unwrap_or("");
+    match event_type {
+        "user_message" | "agent_message" => {
+            let msg = p.get("message").and_then(|m| m.as_str()).unwrap_or("");
+            if !msg.is_empty() {
+                let role = if event_type == "user_message" {
+                    "user"
+                } else {
+                    "assistant"
+                };
+                messages.push(SessionMessage {
+                    role: role.to_string(),
+                    content: msg.to_string(),
+                    timestamp: timestamp.clone(),
+                    message_type: "text".to_string(),
+                    tool_use: None,
+                    tool_result: None,
+                });
+            }
+        }
+        "exec_command_begin" => {
+            let cmd = p
+                .get("command")
+                .and_then(|c| c.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .or_else(|| p.get("command").and_then(|c| c.as_str()).map(String::from))
+                .unwrap_or_else(|| "shell".to_string());
+            messages.push(SessionMessage {
+                role: "assistant".to_string(),
+                content: String::new(),
+                timestamp: timestamp.clone(),
+                message_type: "tool_use".to_string(),
+                tool_use: Some(ToolUseInfo {
+                    name: "shell".to_string(),
+                    input_preview: truncate_string(&cmd, 500),
+                }),
+                tool_result: None,
+            });
+        }
+        "exec_command_end" => {
+            let output = p
+                .get("aggregated_output")
+                .and_then(|o| o.as_str())
+                .unwrap_or("");
+            let exit_code = p
+                .get("exit_code")
+                .and_then(|e| e.as_i64())
+                .map(|c| format!(" (exit {})", c))
+                .unwrap_or_default();
+            if !output.is_empty() {
+                messages.push(SessionMessage {
+                    role: "assistant".to_string(),
+                    content: String::new(),
+                    timestamp: timestamp.clone(),
+                    message_type: "tool_result".to_string(),
+                    tool_use: None,
+                    tool_result: Some(truncate_string(&format!("{}{}", output, exit_code), 2000)),
+                });
+            }
+        }
+        _ => {}
+    }
+}
+
+fn handle_codex_response_item(
+    p: &serde_json::Value,
+    timestamp: &Option<String>,
+    messages: &mut Vec<SessionMessage>,
+) {
+    let item_type = p.get("type").and_then(|t| t.as_str()).unwrap_or("");
+    match item_type {
+        "message" => {
+            let role = p
+                .get("role")
+                .and_then(|r| r.as_str())
+                .unwrap_or("assistant");
+            let text = extract_content_items_text(p);
+            if !text.is_empty() {
+                messages.push(SessionMessage {
+                    role: role.to_string(),
+                    content: text,
+                    timestamp: timestamp.clone(),
+                    message_type: "text".to_string(),
+                    tool_use: None,
+                    tool_result: None,
+                });
+            }
+        }
+        "function_call" | "local_shell_call" | "custom_tool_call" => {
+            let name = p
+                .get("name")
+                .and_then(|n| n.as_str())
+                .unwrap_or("tool")
+                .to_string();
+            let input_preview = p
+                .get("arguments")
+                .or_else(|| p.get("input"))
+                .map(|v| truncate_preview(v, 500))
+                .or_else(|| {
+                    p.get("action")
+                        .and_then(|a| a.get("command"))
+                        .map(|v| truncate_preview(v, 500))
+                })
+                .unwrap_or_default();
+            messages.push(SessionMessage {
+                role: "assistant".to_string(),
+                content: String::new(),
+                timestamp: timestamp.clone(),
+                message_type: "tool_use".to_string(),
+                tool_use: Some(ToolUseInfo {
+                    name,
+                    input_preview,
+                }),
+                tool_result: None,
+            });
+        }
+        "function_call_output" | "custom_tool_call_output" => {
+            let output_text = extract_codex_output_text(p);
+            if !output_text.is_empty() {
+                messages.push(SessionMessage {
+                    role: "assistant".to_string(),
+                    content: String::new(),
+                    timestamp: timestamp.clone(),
+                    message_type: "tool_result".to_string(),
+                    tool_use: None,
+                    tool_result: Some(truncate_string(&output_text, 2000)),
+                });
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Extract output text from a codex function_call_output payload.
+/// Output can be a string, an object with {body, success}, or other JSON.
+fn extract_codex_output_text(p: &serde_json::Value) -> String {
+    let output = match p.get("output") {
+        Some(o) => o,
+        None => return String::new(),
+    };
+    if let Some(s) = output.as_str() {
+        return s.to_string();
+    }
+    if let Some(body) = output.get("body").and_then(|b| b.as_str()) {
+        return body.to_string();
+    }
+    serde_json::to_string_pretty(output).unwrap_or_default()
 }
 
 #[cfg(test)]

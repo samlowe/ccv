@@ -227,46 +227,7 @@ impl Provider for ClaudeProvider {
         if settings_path.exists() {
             let content = fs::read_to_string(&settings_path)?;
             let settings: serde_json::Value = serde_json::from_str(&content)?;
-
-            if let Some(hooks_obj) = settings.get("hooks").and_then(|h| h.as_object()) {
-                for (event, matchers) in hooks_obj {
-                    if let Some(arr) = matchers.as_array() {
-                        for matcher_entry in arr {
-                            let matcher = matcher_entry
-                                .get("matcher")
-                                .and_then(|m| m.as_str())
-                                .unwrap_or("")
-                                .to_string();
-
-                            if let Some(hook_list) =
-                                matcher_entry.get("hooks").and_then(|h| h.as_array())
-                            {
-                                for hook in hook_list {
-                                    let hook_type = hook
-                                        .get("type")
-                                        .and_then(|t| t.as_str())
-                                        .unwrap_or("command")
-                                        .to_string();
-
-                                    let command = hook
-                                        .get("command")
-                                        .and_then(|c| c.as_str())
-                                        .unwrap_or("")
-                                        .to_string();
-
-                                    hooks.push(HookConfig {
-                                        event: event.clone(),
-                                        matcher: matcher.clone(),
-                                        hook_type,
-                                        command,
-                                        source: settings_path.to_string_lossy().to_string(),
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            extract_hooks_from_settings(&settings, &settings_path, &mut hooks);
         }
 
         let hooks_dir = self.path.join("hooks");
@@ -399,6 +360,71 @@ impl Provider for ClaudeProvider {
 
 // --- Helper functions ---
 
+fn extract_hooks_from_settings(
+    settings: &serde_json::Value,
+    settings_path: &Path,
+    hooks: &mut Vec<HookConfig>,
+) {
+    let hooks_obj = match settings.get("hooks").and_then(|h| h.as_object()) {
+        Some(obj) => obj,
+        None => return,
+    };
+
+    for (event, matchers) in hooks_obj {
+        for matcher_entry in matchers.as_array().into_iter().flatten() {
+            let matcher = matcher_entry
+                .get("matcher")
+                .and_then(|m| m.as_str())
+                .unwrap_or("")
+                .to_string();
+
+            for hook in matcher_entry
+                .get("hooks")
+                .and_then(|h| h.as_array())
+                .into_iter()
+                .flatten()
+            {
+                hooks.push(HookConfig {
+                    event: event.clone(),
+                    matcher: matcher.clone(),
+                    hook_type: hook
+                        .get("type")
+                        .and_then(|t| t.as_str())
+                        .unwrap_or("command")
+                        .to_string(),
+                    command: hook
+                        .get("command")
+                        .and_then(|c| c.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    source: settings_path.to_string_lossy().to_string(),
+                });
+            }
+        }
+    }
+}
+
+/// Extract plain text from a Claude message content field (string or array of content blocks).
+fn extract_content_text(content: &serde_json::Value) -> String {
+    if let Some(s) = content.as_str() {
+        return s.to_string();
+    }
+    if let Some(arr) = content.as_array() {
+        return arr
+            .iter()
+            .filter_map(|item| {
+                if item.get("type").and_then(|t| t.as_str()) == Some("text") {
+                    item.get("text").and_then(|t| t.as_str()).map(String::from)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+    }
+    String::new()
+}
+
 fn parse_claude_session_summary(path: &Path) -> Result<SessionSummary, Box<dyn std::error::Error>> {
     let file = fs::File::open(path)?;
     let reader = BufReader::new(file);
@@ -428,28 +454,10 @@ fn parse_claude_session_summary(path: &Path) -> Result<SessionSummary, Box<dyn s
         }
 
         if summary.first_message.is_none() && msg_type == "user" {
-            if let Some(msg) = value.get("message") {
-                if let Some(content) = msg.get("content") {
-                    let text = if let Some(s) = content.as_str() {
-                        s.to_string()
-                    } else if let Some(arr) = content.as_array() {
-                        arr.iter()
-                            .filter_map(|item| {
-                                if item.get("type").and_then(|t| t.as_str()) == Some("text") {
-                                    item.get("text").and_then(|t| t.as_str()).map(String::from)
-                                } else {
-                                    None
-                                }
-                            })
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    } else {
-                        String::new()
-                    };
-
-                    if !text.is_empty() {
-                        summary.first_message = Some(truncate_string(&text, 200));
-                    }
+            if let Some(content) = value.get("message").and_then(|m| m.get("content")) {
+                let text = extract_content_text(content);
+                if !text.is_empty() {
+                    summary.first_message = Some(truncate_string(&text, 200));
                 }
             }
         }
@@ -479,7 +487,6 @@ fn load_claude_session(path: &Path) -> Result<Vec<SessionMessage>, Box<dyn std::
         };
 
         let msg_type = value.get("type").and_then(|t| t.as_str()).unwrap_or("");
-
         if msg_type != "user" && msg_type != "assistant" {
             continue;
         }
@@ -504,117 +511,126 @@ fn load_claude_session(path: &Path) -> Result<Vec<SessionMessage>, Box<dyn std::
             .unwrap_or(msg_type)
             .to_string();
 
-        if let Some(msg) = value.get("message") {
-            if let Some(content) = msg.get("content") {
-                if let Some(text) = content.as_str() {
-                    if !text.trim().is_empty() {
-                        messages.push(SessionMessage {
-                            role: role.clone(),
-                            content: text.to_string(),
-                            timestamp: timestamp.clone(),
-                            message_type: "text".to_string(),
-                            tool_use: None,
-                            tool_result: None,
-                        });
-                    }
-                } else if let Some(arr) = content.as_array() {
-                    let mut text_parts = Vec::new();
-                    let mut tool_uses = Vec::new();
+        let content = match value.get("message").and_then(|m| m.get("content")) {
+            Some(c) => c,
+            None => continue,
+        };
 
-                    for item in arr {
-                        let item_type = item.get("type").and_then(|t| t.as_str()).unwrap_or("");
-
-                        match item_type {
-                            "text" => {
-                                if let Some(t) = item.get("text").and_then(|t| t.as_str()) {
-                                    if !t.trim().is_empty() {
-                                        text_parts.push(t.to_string());
-                                    }
-                                }
-                            }
-                            "tool_use" => {
-                                let name = item
-                                    .get("name")
-                                    .and_then(|n| n.as_str())
-                                    .unwrap_or("unknown")
-                                    .to_string();
-
-                                let input_preview = item
-                                    .get("input")
-                                    .map(|input| {
-                                        truncate_string(
-                                            &serde_json::to_string_pretty(input)
-                                                .unwrap_or_default(),
-                                            500,
-                                        )
-                                    })
-                                    .unwrap_or_default();
-
-                                tool_uses.push(ToolUseInfo {
-                                    name,
-                                    input_preview,
-                                });
-                            }
-                            "tool_result" => {
-                                let result_content = if let Some(c) =
-                                    item.get("content").and_then(|c| c.as_str())
-                                {
-                                    c.to_string()
-                                } else if let Some(arr) =
-                                    item.get("content").and_then(|c| c.as_array())
-                                {
-                                    arr.iter()
-                                        .filter_map(|i| {
-                                            i.get("text").and_then(|t| t.as_str()).map(String::from)
-                                        })
-                                        .collect::<Vec<_>>()
-                                        .join("\n")
-                                } else {
-                                    String::new()
-                                };
-
-                                if !result_content.is_empty() {
-                                    messages.push(SessionMessage {
-                                        role: role.clone(),
-                                        content: String::new(),
-                                        timestamp: timestamp.clone(),
-                                        message_type: "tool_result".to_string(),
-                                        tool_use: None,
-                                        tool_result: Some(truncate_string(&result_content, 1000)),
-                                    });
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-
-                    if !text_parts.is_empty() {
-                        messages.push(SessionMessage {
-                            role: role.clone(),
-                            content: text_parts.join("\n"),
-                            timestamp: timestamp.clone(),
-                            message_type: "text".to_string(),
-                            tool_use: None,
-                            tool_result: None,
-                        });
-                    }
-
-                    for tu in tool_uses {
-                        messages.push(SessionMessage {
-                            role: role.clone(),
-                            content: String::new(),
-                            timestamp: timestamp.clone(),
-                            message_type: "tool_use".to_string(),
-                            tool_use: Some(tu),
-                            tool_result: None,
-                        });
-                    }
-                }
+        if let Some(text) = content.as_str() {
+            if !text.trim().is_empty() {
+                messages.push(SessionMessage {
+                    role,
+                    content: text.to_string(),
+                    timestamp,
+                    message_type: "text".to_string(),
+                    tool_use: None,
+                    tool_result: None,
+                });
             }
+            continue;
+        }
+
+        if let Some(arr) = content.as_array() {
+            extract_content_array_messages(arr, &role, &timestamp, &mut messages);
         }
     }
 
     Ok(messages)
+}
+
+/// Process a Claude content array into session messages (text, tool_use, tool_result).
+fn extract_content_array_messages(
+    arr: &[serde_json::Value],
+    role: &str,
+    timestamp: &Option<String>,
+    messages: &mut Vec<SessionMessage>,
+) {
+    let mut text_parts = Vec::new();
+    let mut tool_uses = Vec::new();
+
+    for item in arr {
+        let item_type = item.get("type").and_then(|t| t.as_str()).unwrap_or("");
+        match item_type {
+            "text" => {
+                if let Some(t) = item.get("text").and_then(|t| t.as_str()) {
+                    if !t.trim().is_empty() {
+                        text_parts.push(t.to_string());
+                    }
+                }
+            }
+            "tool_use" => {
+                let name = item
+                    .get("name")
+                    .and_then(|n| n.as_str())
+                    .unwrap_or("unknown")
+                    .to_string();
+                let input_preview = item
+                    .get("input")
+                    .map(|input| {
+                        truncate_string(
+                            &serde_json::to_string_pretty(input).unwrap_or_default(),
+                            500,
+                        )
+                    })
+                    .unwrap_or_default();
+                tool_uses.push(ToolUseInfo {
+                    name,
+                    input_preview,
+                });
+            }
+            "tool_result" => {
+                let result_content = extract_tool_result_text(item);
+                if !result_content.is_empty() {
+                    messages.push(SessionMessage {
+                        role: role.to_string(),
+                        content: String::new(),
+                        timestamp: timestamp.clone(),
+                        message_type: "tool_result".to_string(),
+                        tool_use: None,
+                        tool_result: Some(truncate_string(&result_content, 1000)),
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if !text_parts.is_empty() {
+        messages.push(SessionMessage {
+            role: role.to_string(),
+            content: text_parts.join("\n"),
+            timestamp: timestamp.clone(),
+            message_type: "text".to_string(),
+            tool_use: None,
+            tool_result: None,
+        });
+    }
+
+    for tu in tool_uses {
+        messages.push(SessionMessage {
+            role: role.to_string(),
+            content: String::new(),
+            timestamp: timestamp.clone(),
+            message_type: "tool_use".to_string(),
+            tool_use: Some(tu),
+            tool_result: None,
+        });
+    }
+}
+
+/// Extract text from a tool_result content block (string or array of text items).
+fn extract_tool_result_text(item: &serde_json::Value) -> String {
+    if let Some(c) = item.get("content").and_then(|c| c.as_str()) {
+        return c.to_string();
+    }
+    if let Some(arr) = item.get("content").and_then(|c| c.as_array()) {
+        return arr
+            .iter()
+            .filter_map(|i| i.get("text").and_then(|t| t.as_str()).map(String::from))
+            .collect::<Vec<_>>()
+            .join("\n");
+    }
+    String::new()
 }
 
 fn search_session_file(
@@ -700,14 +716,9 @@ fn extract_searchable_text(content: &serde_json::Value) -> Vec<String> {
                     }
                 }
                 "tool_result" => {
-                    if let Some(c) = item.get("content").and_then(|c| c.as_str()) {
-                        texts.push(c.to_string());
-                    } else if let Some(arr) = item.get("content").and_then(|c| c.as_array()) {
-                        for i in arr {
-                            if let Some(t) = i.get("text").and_then(|t| t.as_str()) {
-                                texts.push(t.to_string());
-                            }
-                        }
+                    let result_text = extract_tool_result_text(item);
+                    if !result_text.is_empty() {
+                        texts.push(result_text);
                     }
                 }
                 _ => {}
@@ -1102,8 +1113,8 @@ mod tests {
         )
         .unwrap();
         let texts = extract_searchable_text(&content);
-        assert!(texts.contains(&"line1".to_string()));
-        assert!(texts.contains(&"line2".to_string()));
+        assert!(texts.iter().any(|t| t.contains("line1")));
+        assert!(texts.iter().any(|t| t.contains("line2")));
     }
 
     // --- build_snippet ---
