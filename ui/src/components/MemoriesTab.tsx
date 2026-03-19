@@ -8,6 +8,7 @@ import { listMemories } from "../hooks/useTauri";
 import type { MemoryEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
 import { MarkdownViewer } from "./MarkdownViewer";
+import { ProjectFilter } from "./ProjectFilter";
 import { SearchFilter } from "./SearchFilter";
 
 const PAGE_SIZE = 50;
@@ -171,6 +172,7 @@ export function MemoriesTab({ providerId }: Props) {
   const [memories, setMemories] = useState<MemoryEntry[]>([]);
   const [selectedMemory, setSelectedMemory] = useState<MemoryEntry | null>(null);
   const [filter, setFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -179,6 +181,7 @@ export function MemoriesTab({ providerId }: Props) {
     if (!providerId) return;
     setSelectedMemory(null);
     setFilter("");
+    setProjectFilter("");
     setPage(0);
     let cancelled = false;
     Promise.resolve().then(() => {
@@ -204,7 +207,15 @@ export function MemoriesTab({ providerId }: Props) {
     };
   }, [providerId]);
 
-  const filteredMemories = useMemo(() => filterMemories(memories, filter), [memories, filter]);
+  const projects = useMemo(() => [...new Set(memories.map((m) => m.project))].sort(), [memories]);
+
+  const filteredMemories = useMemo(() => {
+    let list = memories;
+    if (projectFilter) {
+      list = list.filter((m) => m.project === projectFilter);
+    }
+    return filterMemories(list, filter);
+  }, [memories, filter, projectFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredMemories.length / PAGE_SIZE));
   const paginatedMemories = useMemo(() => {
@@ -218,6 +229,10 @@ export function MemoriesTab({ providerId }: Props) {
     setFilter(value);
     setPage(0);
   };
+  const handleProjectFilterChange = (value: string) => {
+    setProjectFilter(value);
+    setPage(0);
+  };
 
   return (
     <div className="flex flex-col h-full">
@@ -229,6 +244,11 @@ export function MemoriesTab({ providerId }: Props) {
             onChange={handleFilterChange}
             placeholder="Filter memories..."
             resultCount={filteredMemories.length}
+          />
+          <ProjectFilter
+            projects={projects}
+            value={projectFilter}
+            onChange={handleProjectFilterChange}
           />
           <div className="flex-1 overflow-y-auto p-2 space-y-2">
             <MemoriesListBody

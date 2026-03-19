@@ -10,6 +10,7 @@ import type { ContentSearchResult, ProviderId, SessionEntry, SessionMessage } fr
 import { ChatView } from "./ChatView";
 import { ErrorBanner } from "./ErrorBanner";
 import { getMessageDisplayType, MessageTypeFilter } from "./MessageTypeFilter";
+import { ProjectFilter } from "./ProjectFilter";
 import { SearchFilter } from "./SearchFilter";
 
 const PAGE_SIZE = 50;
@@ -325,6 +326,8 @@ export function SessionsTab({ providerId, hasSessionSearch }: Props) {
   const [messageError, setMessageError] = useState<string | null>(null);
   const [messageTypeFilter, setMessageTypeFilter] = useState<Set<string>>(new Set());
 
+  const [projectFilter, setProjectFilter] = useState("");
+
   // Content search state
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<ContentSearchResult[] | null>(null);
@@ -336,6 +339,7 @@ export function SessionsTab({ providerId, hasSessionSearch }: Props) {
     setMessages([]);
     setMessageError(null);
     setFilter("");
+    setProjectFilter("");
     setPage(0);
     setLoading(true);
     setError(null);
@@ -350,7 +354,7 @@ export function SessionsTab({ providerId, hasSessionSearch }: Props) {
 
   useEffect(() => {
     setPage(0);
-  }, [filter, searchResults]);
+  }, [filter, projectFilter, searchResults]);
 
   // Build a lookup map from search results for quick access
   const searchMatchMap = useMemo(() => {
@@ -362,8 +366,15 @@ export function SessionsTab({ providerId, hasSessionSearch }: Props) {
     return map;
   }, [searchResults]);
 
+  const projects = useMemo(() => [...new Set(sessions.map((s) => s.project))].sort(), [sessions]);
+
   const filteredSessions = useMemo(() => {
     let list = sessions;
+
+    // Apply project filter
+    if (projectFilter) {
+      list = list.filter((s) => s.project === projectFilter);
+    }
 
     // Apply content search filter (by session ID)
     if (searchMatchMap) {
@@ -377,7 +388,7 @@ export function SessionsTab({ providerId, hasSessionSearch }: Props) {
     }
 
     return list;
-  }, [sessions, filter, searchMatchMap]);
+  }, [sessions, filter, projectFilter, searchMatchMap]);
 
   const totalPages = Math.max(1, Math.ceil(filteredSessions.length / PAGE_SIZE));
   const paginatedSessions = useMemo(() => {
@@ -448,6 +459,7 @@ export function SessionsTab({ providerId, hasSessionSearch }: Props) {
             placeholder="Filter sessions..."
             resultCount={filteredSessions.length}
           />
+          <ProjectFilter projects={projects} value={projectFilter} onChange={setProjectFilter} />
 
           {hasSessionSearch && (
             <ContentSearchBar
