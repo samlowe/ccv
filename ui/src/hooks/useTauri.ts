@@ -10,6 +10,7 @@ import type {
   HookConfig,
   CommandEntry,
   RuleEntry,
+  MemoryEntry,
 } from "../types";
 
 export async function discoverProviders(): Promise<ProviderInfo[]> {
@@ -61,6 +62,10 @@ export async function listCommands(providerId: string): Promise<CommandEntry[]> 
 
 export async function listRules(providerId: string): Promise<RuleEntry[]> {
   return invoke<RuleEntry[]>("list_rules", { providerId });
+}
+
+export async function listMemories(providerId: string): Promise<MemoryEntry[]> {
+  return invoke<MemoryEntry[]>("list_memories", { providerId });
 }
 
 export async function readConfig(providerId: string): Promise<string> {

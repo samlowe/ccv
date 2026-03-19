@@ -29,6 +29,8 @@ impl Provider for ClaudeProvider {
             false
         };
 
+        let has_memories = projects_dir.exists() && has_memory_dirs(&projects_dir);
+
         ProviderInfo {
             id: "claude".to_string(),
             name: "Claude Code".to_string(),
@@ -42,6 +44,7 @@ impl Provider for ClaudeProvider {
                 has_hooks,
                 has_commands: commands_dir.exists(),
                 has_rules: false,
+                has_memories,
                 has_session_search: true,
             },
         }
@@ -313,6 +316,78 @@ impl Provider for ClaudeProvider {
         Ok(commands)
     }
 
+    fn list_memories(&self) -> Result<Vec<MemoryEntry>, Box<dyn std::error::Error>> {
+        let projects_dir = self.path.join("projects");
+        let mut memories = Vec::new();
+
+        if !projects_dir.exists() {
+            return Ok(memories);
+        }
+
+        for project_entry in fs::read_dir(&projects_dir)? {
+            let project_entry = project_entry?;
+            let project_path = project_entry.path();
+
+            if !project_path.is_dir() {
+                continue;
+            }
+
+            let project_name = project_entry
+                .file_name()
+                .to_string_lossy()
+                .replace('-', "/");
+
+            let memory_dir = project_path.join("memory");
+            if !memory_dir.exists() || !memory_dir.is_dir() {
+                continue;
+            }
+
+            for file_entry in fs::read_dir(&memory_dir)? {
+                let file_entry = file_entry?;
+                let file_path = file_entry.path();
+
+                if !file_path.is_file() {
+                    continue;
+                }
+                if file_path.extension().and_then(|e| e.to_str()) != Some("md") {
+                    continue;
+                }
+
+                let content = fs::read_to_string(&file_path).unwrap_or_default();
+                let (frontmatter, body) = parse_frontmatter(&content);
+
+                let name = file_path
+                    .file_name()
+                    .and_then(|f| f.to_str())
+                    .unwrap_or("unknown")
+                    .to_string();
+
+                let modified = fs::metadata(&file_path)
+                    .ok()
+                    .and_then(|m| m.modified().ok())
+                    .map(|t| {
+                        let datetime: chrono::DateTime<chrono::Utc> = t.into();
+                        datetime.to_rfc3339()
+                    });
+
+                let description = description_from_first_line(&body);
+
+                memories.push(MemoryEntry {
+                    name,
+                    path: file_path.to_string_lossy().to_string(),
+                    project: project_name.clone(),
+                    content,
+                    modified,
+                    description,
+                    frontmatter,
+                });
+            }
+        }
+
+        memories.sort_by(|a, b| b.modified.cmp(&a.modified));
+        Ok(memories)
+    }
+
     fn search_sessions(
         &self,
         query: &str,
@@ -402,6 +477,19 @@ fn extract_hooks_from_settings(
             }
         }
     }
+}
+
+/// Check whether any project subdirectory contains a `memory/` directory.
+fn has_memory_dirs(projects_dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(projects_dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        if entry.path().is_dir() && entry.path().join("memory").is_dir() {
+            return true;
+        }
+    }
+    false
 }
 
 /// Extract plain text from a Claude message content field (string or array of content blocks).

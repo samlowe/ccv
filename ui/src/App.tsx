@@ -10,6 +10,7 @@ import { ConfigTab } from "./components/ConfigTab";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { HooksTab } from "./components/HooksTab";
 import { InstructionsTab } from "./components/InstructionsTab";
+import { MemoriesTab } from "./components/MemoriesTab";
 import { PlansTab } from "./components/PlansTab";
 import { ProviderSelector } from "./components/ProviderSelector";
 import { RulesTab } from "./components/RulesTab";
@@ -182,6 +183,14 @@ export default function App() {
                 )}
               </TabsTrigger>
             )}
+            {caps?.has_memories && (
+              <TabsTrigger value="memories">
+                Memories
+                {isTabPending("memories") && (
+                  <Loader2 className="size-3 animate-spin text-muted-foreground" />
+                )}
+              </TabsTrigger>
+            )}
             {caps?.has_config && (
               <TabsTrigger value="config">
                 Config
@@ -281,6 +290,13 @@ export default function App() {
                 renderTabLoading("Loading rules...")
               )}
             </TabsContent>
+            <TabsContent value="memories" className="flex-1 overflow-hidden mt-0">
+              {deferredTab === "memories" ? (
+                <MemoriesTab providerId={effectiveProviderId} />
+              ) : (
+                renderTabLoading("Loading memories...")
+              )}
+            </TabsContent>
             <TabsContent value="config" className="flex-1 overflow-hidden mt-0">
               {deferredTab === "config" ? (
                 <ConfigTab providerId={effectiveProviderId} />
@@ -346,6 +362,8 @@ function isTabAvailable(tab: TabType, provider: ProviderInfo): boolean {
       return caps.has_commands;
     case "rules":
       return caps.has_rules;
+    case "memories":
+      return caps.has_memories;
     case "config":
       return caps.has_config;
     default:

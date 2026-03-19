@@ -16,6 +16,7 @@ export interface ProviderCapabilities {
   has_hooks: boolean;
   has_commands: boolean;
   has_rules: boolean;
+  has_memories: boolean;
   has_session_search: boolean;
 }
 
@@ -89,6 +90,16 @@ export interface RuleEntry {
   description: string | null;
 }
 
+export interface MemoryEntry {
+  name: string;
+  path: string;
+  project: string;
+  content: string;
+  modified: string | null;
+  description: string | null;
+  frontmatter: Record<string, string>;
+}
+
 export interface ContentSearchResult {
   session_id: string;
   match_count: number;
@@ -103,6 +114,7 @@ export type TabType =
   | "hooks"
   | "commands"
   | "rules"
+  | "memories"
   | "config";
 
 export type ThemeName =

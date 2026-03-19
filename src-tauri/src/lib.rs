@@ -1,8 +1,8 @@
 mod providers;
 
 use providers::{
-    CommandEntry, ContentSearchResult, HookConfig, InstructionEntry, PlanEntry, ProviderInfo,
-    RuleEntry, SessionEntry, SessionMessage, SkillEntry,
+    CommandEntry, ContentSearchResult, HookConfig, InstructionEntry, MemoryEntry, PlanEntry,
+    ProviderInfo, RuleEntry, SessionEntry, SessionMessage, SkillEntry,
 };
 use tauri::async_runtime;
 
@@ -90,6 +90,16 @@ async fn list_commands(provider_id: String) -> Result<Vec<CommandEntry>, String>
 }
 
 #[tauri::command]
+async fn list_memories(provider_id: String) -> Result<Vec<MemoryEntry>, String> {
+    async_runtime::spawn_blocking(move || {
+        let provider = providers::get_provider(&provider_id)?;
+        provider.list_memories().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn list_rules(provider_id: String) -> Result<Vec<RuleEntry>, String> {
     async_runtime::spawn_blocking(move || {
         let provider = providers::get_provider(&provider_id)?;
@@ -145,6 +155,7 @@ pub fn run() {
             list_hooks,
             list_commands,
             list_rules,
+            list_memories,
             read_config,
             search_sessions,
         ])

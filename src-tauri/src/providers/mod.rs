@@ -29,6 +29,7 @@ pub struct ProviderCapabilities {
     pub has_hooks: bool,
     pub has_commands: bool,
     pub has_rules: bool,
+    pub has_memories: bool,
     pub has_session_search: bool,
 }
 
@@ -112,6 +113,17 @@ pub struct RuleEntry {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct MemoryEntry {
+    pub name: String,
+    pub path: String,
+    pub project: String,
+    pub content: String,
+    pub modified: Option<String>,
+    pub description: Option<String>,
+    pub frontmatter: HashMap<String, String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ContentSearchResult {
     pub session_id: String,
     pub match_count: usize,
@@ -149,6 +161,9 @@ pub trait Provider: Send + Sync {
         Ok(vec![])
     }
     fn list_rules(&self) -> Result<Vec<RuleEntry>, Box<dyn std::error::Error>> {
+        Ok(vec![])
+    }
+    fn list_memories(&self) -> Result<Vec<MemoryEntry>, Box<dyn std::error::Error>> {
         Ok(vec![])
     }
     fn search_sessions(
