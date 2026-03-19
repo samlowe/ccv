@@ -173,6 +173,7 @@ impl Provider for OpenCodeProvider {
                 has_hooks: false,
                 has_commands: !command_files.is_empty(),
                 has_rules: false,
+                has_memories: false,
                 has_session_search: false,
             },
         }

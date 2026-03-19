@@ -20,6 +20,8 @@ const providerWithoutSessions = {
     has_hooks: false,
     has_commands: false,
     has_rules: true,
+    has_memories: false,
+    has_session_search: false,
   },
 };
 

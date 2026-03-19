@@ -24,6 +24,8 @@ const claudeProvider = {
     has_hooks: true,
     has_commands: true,
     has_rules: false,
+    has_memories: false,
+    has_session_search: true,
   },
 };
 
@@ -40,6 +42,8 @@ const codexProvider = {
     has_hooks: false,
     has_commands: false,
     has_rules: true,
+    has_memories: false,
+    has_session_search: false,
   },
 };
 

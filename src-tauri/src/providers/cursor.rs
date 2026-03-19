@@ -59,6 +59,7 @@ impl Provider for CursorProvider {
                 has_hooks: false,
                 has_commands,
                 has_rules: false,
+                has_memories: false,
                 has_session_search: false,
             },
         }
