@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { listHooks, readFileContent } from "../hooks/useTauri";
 import type { HookConfig, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
+import { FileActions } from "./FileActions";
 import { SearchFilter } from "./SearchFilter";
 
 interface Props {
@@ -172,7 +173,8 @@ function HookDetailPanel({ hook, scriptContent }: HookDetailPanelProps) {
         )}
         <div className="text-sm mt-1 text-muted-foreground">Source: {hook.source}</div>
       </div>
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="flex-1 overflow-y-auto p-4 relative">
+        <FileActions path={hook.source} />
         <HookContent hook={hook} scriptContent={scriptContent} />
       </div>
     </>

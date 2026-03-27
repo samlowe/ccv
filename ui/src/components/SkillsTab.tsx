@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { listSkills } from "../hooks/useTauri";
 import type { ProviderId, SkillEntry } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
+import { FileActions } from "./FileActions";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
 import { ALL_SOURCES, SourceFilter } from "./SourceFilter";
@@ -108,7 +109,8 @@ function SkillDetailPanel({ skill }: { skill: SkillEntry | null }) {
           {skill.path}
         </span>
       </div>
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto relative">
+        <FileActions path={skill.path} showOpen />
         <MarkdownViewer content={skill.content} frontmatter={skill.frontmatter} />
       </div>
     </>

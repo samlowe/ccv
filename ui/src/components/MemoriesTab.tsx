@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { listMemories } from "../hooks/useTauri";
 import type { MemoryEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
+import { FileActions } from "./FileActions";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { ProjectFilter } from "./ProjectFilter";
 import { SearchFilter } from "./SearchFilter";
@@ -161,7 +162,8 @@ function MemoryDetailPanel({ memory }: MemoryDetailPanelProps) {
           <span className="text-sm text-muted-foreground">{formatMemoryDate(memory.modified)}</span>
         )}
       </div>
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto relative">
+        <FileActions path={memory.path} />
         <MarkdownViewer content={memory.content} />
       </div>
     </>

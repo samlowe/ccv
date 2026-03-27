@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { listSessions, loadSession, searchSessions } from "../hooks/useTauri";
 import type { ContentSearchResult, ProviderId, SessionEntry, SessionMessage } from "../types";
 import { ChatView } from "./ChatView";
+import { FileActions } from "./FileActions";
 import { ErrorBanner } from "./ErrorBanner";
 import { getMessageDisplayType, MessageTypeFilter } from "./MessageTypeFilter";
 import { ProjectFilter } from "./ProjectFilter";
@@ -229,7 +230,8 @@ function MainContent({
         selectedTypes={messageTypeFilter}
         onSelectionChange={onMessageTypeFilterChange}
       />
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto relative">
+        <FileActions path={selectedSession.path} />
         <SessionChatArea loading={loadingMessages} messages={filteredMessages} />
       </div>
     </>

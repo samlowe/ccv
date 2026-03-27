@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { listRules } from "../hooks/useTauri";
 import type { ProviderId, RuleEntry } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
+import { FileActions } from "./FileActions";
 import { SearchFilter } from "./SearchFilter";
 
 interface Props {
@@ -70,7 +71,8 @@ function RuleDetailPanel({ rule }: { rule: RuleEntry | null }) {
           {rule.path}
         </span>
       </div>
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="flex-1 overflow-y-auto p-4 relative">
+        <FileActions path={rule.path} />
         <pre
           className="text-xs font-mono whitespace-pre-wrap"
           style={{ color: "var(--md-foreground)" }}

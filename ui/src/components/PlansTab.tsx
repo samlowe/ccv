@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { listPlans } from "../hooks/useTauri";
 import type { PlanEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
+import { FileActions } from "./FileActions";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
 import { ALL_SOURCES, SourceFilter } from "./SourceFilter";
@@ -155,7 +156,8 @@ function PlanDetailPanel({ plan }: PlanDetailPanelProps) {
         <span className="text-sm font-semibold text-foreground">{plan.name}</span>
         <span className="text-sm text-muted-foreground">{formatPlanDate(plan.modified)}</span>
       </div>
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto relative">
+        <FileActions path={plan.path} />
         <MarkdownViewer content={plan.content} />
       </div>
     </>

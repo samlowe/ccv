@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { listInstructions } from "../hooks/useTauri";
 import type { InstructionEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
+import { FileActions } from "./FileActions";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
 import { ALL_SOURCES, SourceFilter } from "./SourceFilter";
@@ -77,7 +78,8 @@ function InstructionDetailPanel({ entry }: { entry: InstructionEntry | null }) {
           {entry.path}
         </span>
       </div>
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto relative">
+        <FileActions path={entry.path} />
         <MarkdownViewer content={entry.content} frontmatter={entry.frontmatter} />
       </div>
     </>

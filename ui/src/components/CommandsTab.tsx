@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { listCommands } from "../hooks/useTauri";
 import type { CommandEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
+import { FileActions } from "./FileActions";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
 import { ALL_SOURCES, SourceFilter } from "./SourceFilter";
@@ -110,7 +111,8 @@ function CommandDetailPanel({ command }: { command: CommandEntry | null }) {
           {command.path}
         </span>
       </div>
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto relative">
+        <FileActions path={command.path} showOpen />
         <MarkdownViewer content={command.content} />
       </div>
     </>

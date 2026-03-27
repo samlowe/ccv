@@ -2,6 +2,7 @@ import hljs from "highlight.js";
 import { useEffect, useMemo, useState } from "react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FileActions } from "./FileActions";
 
 import { listConfigs, readConfig } from "../hooks/useTauri";
 import type { ConfigEntry, ProviderId } from "../types";
@@ -61,7 +62,8 @@ function ConfigDetailPanel({ entry, language }: { entry: ConfigEntry | null; lan
           {entry.path}
         </span>
       </div>
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="flex-1 overflow-y-auto p-4 relative">
+        <FileActions path={entry.path} />
         <pre
           className="text-xs font-mono p-4 rounded overflow-x-auto"
           style={{ backgroundColor: "var(--md-code-bg)", color: "var(--md-foreground)" }}
