@@ -156,9 +156,9 @@ function PlanDetailPanel({ plan }: PlanDetailPanelProps) {
       <div className="px-4 py-2 border-b flex items-center gap-3 shrink-0 bg-card border-border">
         <span className="text-sm font-semibold text-foreground">{plan.name}</span>
         <span className="text-sm text-muted-foreground">{formatPlanDate(plan.modified)}</span>
-      </div>
-      <div className="flex-1 overflow-y-auto relative">
         <FileActions path={plan.path} />
+      </div>
+      <div className="flex-1 overflow-y-auto">
         <MarkdownViewer content={plan.content} />
       </div>
     </>

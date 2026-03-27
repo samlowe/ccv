@@ -70,9 +70,9 @@ function RuleDetailPanel({ rule }: { rule: RuleEntry | null }) {
         <span className="text-sm font-mono truncate text-muted-foreground" title={rule.path}>
           {rule.path}
         </span>
-      </div>
-      <div className="flex-1 overflow-y-auto p-4 relative">
         <FileActions path={rule.path} />
+      </div>
+      <div className="flex-1 overflow-y-auto p-4">
         <pre
           className="text-xs font-mono whitespace-pre-wrap"
           style={{ color: "var(--md-foreground)" }}

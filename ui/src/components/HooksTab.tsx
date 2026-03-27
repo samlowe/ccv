@@ -166,6 +166,7 @@ function HookDetailPanel({ hook, scriptContent }: HookDetailPanelProps) {
         <div className="flex items-center gap-3">
           <span className="text-sm font-semibold text-foreground">{hook.event}</span>
           <Badge variant="secondary">{hook.hook_type}</Badge>
+          <FileActions path={hook.source} />
         </div>
         <div className="text-sm font-mono mt-1 text-muted-foreground">{hook.command}</div>
         {hook.matcher && (
@@ -173,8 +174,7 @@ function HookDetailPanel({ hook, scriptContent }: HookDetailPanelProps) {
         )}
         <div className="text-sm mt-1 text-muted-foreground">Source: {hook.source}</div>
       </div>
-      <div className="flex-1 overflow-y-auto p-4 relative">
-        <FileActions path={hook.source} />
+      <div className="flex-1 overflow-y-auto p-4">
         <HookContent hook={hook} scriptContent={scriptContent} />
       </div>
     </>

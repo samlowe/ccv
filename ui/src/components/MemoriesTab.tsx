@@ -161,9 +161,9 @@ function MemoryDetailPanel({ memory }: MemoryDetailPanelProps) {
         {memory.modified && (
           <span className="text-sm text-muted-foreground">{formatMemoryDate(memory.modified)}</span>
         )}
-      </div>
-      <div className="flex-1 overflow-y-auto relative">
         <FileActions path={memory.path} />
+      </div>
+      <div className="flex-1 overflow-y-auto">
         <MarkdownViewer content={memory.content} />
       </div>
     </>

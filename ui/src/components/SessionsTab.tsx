@@ -224,14 +224,14 @@ function MainContent({
         <span className="text-sm font-mono">{selectedSession.id}</span>
         <span className="text-sm">{selectedSession.project}</span>
         <span className="text-sm">{formatSessionDate(selectedSession.timestamp)}</span>
+        <FileActions path={selectedSession.path} />
       </div>
       <MessageTypeFilter
         messages={messages}
         selectedTypes={messageTypeFilter}
         onSelectionChange={onMessageTypeFilterChange}
       />
-      <div className="flex-1 overflow-y-auto relative">
-        <FileActions path={selectedSession.path} />
+      <div className="flex-1 overflow-y-auto">
         <SessionChatArea loading={loadingMessages} messages={filteredMessages} />
       </div>
     </>

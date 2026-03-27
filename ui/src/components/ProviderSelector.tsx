@@ -47,7 +47,7 @@ export function ProviderSelector({ providers, selectedId, onSelect }: Props) {
         <SelectTrigger size="sm" className="min-w-[140px]">
           <SelectValue placeholder="Select provider" />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent position="popper" sideOffset={4}>
           {providers.map((p) => (
             <SelectItem key={p.id} value={p.id} title={displayPath(p.home_path)}>
               {providerLabel(p.id)}

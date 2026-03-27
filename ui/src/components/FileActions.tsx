@@ -1,5 +1,5 @@
 import { FileText, FolderOpen } from "lucide-react";
-import { open } from "@tauri-apps/plugin-shell";
+import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 
 import { Button } from "@/components/ui/button";
 
@@ -10,24 +10,18 @@ interface FileActionsProps {
   showOpen?: boolean;
 }
 
-function parentDir(filePath: string): string {
-  const sep = filePath.includes("\\") ? "\\" : "/";
-  const idx = filePath.lastIndexOf(sep);
-  return idx > 0 ? filePath.slice(0, idx) : filePath;
-}
-
 export function FileActions({ path, showOpen }: FileActionsProps) {
   if (!path) return null;
 
   return (
-    <div className="sticky top-2 float-right mr-2 flex gap-1 z-10">
+    <div className="flex gap-1 ml-auto shrink-0">
       {showOpen && (
         <Button
           variant="ghost"
           size="icon"
-          className="h-7 w-7 bg-background/80 backdrop-blur-sm border border-border shadow-sm"
+          className="h-6 w-6"
           title="Open in editor"
-          onClick={() => open(path)}
+          onClick={() => openPath(path)}
         >
           <FileText className="h-3.5 w-3.5" />
         </Button>
@@ -35,9 +29,9 @@ export function FileActions({ path, showOpen }: FileActionsProps) {
       <Button
         variant="ghost"
         size="icon"
-        className="h-7 w-7 bg-background/80 backdrop-blur-sm border border-border shadow-sm"
+        className="h-6 w-6"
         title="Open containing folder"
-        onClick={() => open(parentDir(path))}
+        onClick={() => revealItemInDir(path)}
       >
         <FolderOpen className="h-3.5 w-3.5" />
       </Button>

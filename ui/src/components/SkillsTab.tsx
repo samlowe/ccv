@@ -109,9 +109,9 @@ function SkillDetailPanel({ skill }: { skill: SkillEntry | null }) {
         <span className="text-sm font-mono truncate text-muted-foreground" title={skill.path}>
           {skill.path}
         </span>
-      </div>
-      <div className="flex-1 overflow-y-auto relative">
         <FileActions path={skill.path} showOpen />
+      </div>
+      <div className="flex-1 overflow-y-auto">
         <MarkdownViewer content={skill.content} frontmatter={skill.frontmatter} />
       </div>
     </>

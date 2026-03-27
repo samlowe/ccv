@@ -62,9 +62,9 @@ function ConfigDetailPanel({ entry, language }: { entry: ConfigEntry | null; lan
         <span className="text-sm font-mono truncate text-muted-foreground" title={entry.path}>
           {entry.path}
         </span>
-      </div>
-      <div className="flex-1 overflow-y-auto p-4 relative">
         <FileActions path={entry.path} />
+      </div>
+      <div className="flex-1 overflow-y-auto p-4">
         <pre
           className="text-xs font-mono p-4 rounded overflow-x-auto"
           style={{ backgroundColor: "var(--md-code-bg)", color: "var(--md-foreground)" }}

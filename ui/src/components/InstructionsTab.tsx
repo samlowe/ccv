@@ -78,9 +78,9 @@ function InstructionDetailPanel({ entry }: { entry: InstructionEntry | null }) {
         <span className="text-sm font-mono truncate text-muted-foreground" title={entry.path}>
           {entry.path}
         </span>
-      </div>
-      <div className="flex-1 overflow-y-auto relative">
         <FileActions path={entry.path} />
+      </div>
+      <div className="flex-1 overflow-y-auto">
         <MarkdownViewer content={entry.content} frontmatter={entry.frontmatter} />
       </div>
     </>

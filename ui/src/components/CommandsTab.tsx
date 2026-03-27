@@ -111,9 +111,9 @@ function CommandDetailPanel({ command }: { command: CommandEntry | null }) {
         <span className="text-sm font-mono truncate text-muted-foreground" title={command.path}>
           {command.path}
         </span>
-      </div>
-      <div className="flex-1 overflow-y-auto relative">
         <FileActions path={command.path} showOpen />
+      </div>
+      <div className="flex-1 overflow-y-auto">
         <MarkdownViewer content={command.content} />
       </div>
     </>

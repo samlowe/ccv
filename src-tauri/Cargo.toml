@@ -1,6 +1,6 @@
 [package]
 name = "ccv"
-version = "0.2.26"
+version = "0.2.27"
 description = "Code Assistant Viewer - View your local coding assistant assets and history"
 authors = ["Claude Code Viewer Contributors"]
 license = "MIT"
@@ -22,6 +22,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-shell = "2"
+tauri-plugin-opener = "2"
 tauri-plugin-window-state = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
