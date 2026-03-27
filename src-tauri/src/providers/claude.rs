@@ -1,16 +1,27 @@
 use super::*;
+use rayon::prelude::*;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use walkdir::WalkDir;
 
 pub struct ClaudeProvider {
     path: PathBuf,
+    projects_cache: OnceLock<Vec<ProjectInfo>>,
 }
 
 impl ClaudeProvider {
     pub fn new(path: PathBuf) -> Self {
-        Self { path }
+        Self {
+            path,
+            projects_cache: OnceLock::new(),
+        }
+    }
+
+    fn projects(&self) -> &[ProjectInfo] {
+        self.projects_cache
+            .get_or_init(|| iter_projects(&self.path.join("projects")))
     }
 }
 
@@ -61,7 +72,7 @@ impl Provider for ClaudeProvider {
     fn list_sessions(&self) -> Result<Vec<SessionEntry>, Box<dyn std::error::Error>> {
         let mut sessions = Vec::new();
 
-        for proj in iter_projects(&self.path.join("projects")) {
+        for proj in self.projects() {
             for file_entry in fs::read_dir(&proj.config_path)? {
                 let file_entry = file_entry?;
                 let file_path = file_entry.path();
@@ -123,7 +134,7 @@ impl Provider for ClaudeProvider {
         }
 
         // Project-level instruction files in each repo's root and .claude/
-        for proj in iter_projects(&self.path.join("projects")) {
+        for proj in self.projects() {
             let search_dirs = [proj.repo_root.clone(), proj.repo_root.join(".claude")];
             for dir in &search_dirs {
                 for filename in &["CLAUDE.md", "AGENT.md", "AGENTS.md"] {
@@ -173,7 +184,7 @@ impl Provider for ClaudeProvider {
         }
 
         // Project-level .claude/settings.json in each repo
-        for proj in iter_projects(&self.path.join("projects")) {
+        for proj in self.projects() {
             let project_settings = proj.repo_root.join(".claude").join("settings.json");
             if project_settings.exists() {
                 configs.push(ConfigEntry {
@@ -195,7 +206,7 @@ impl Provider for ClaudeProvider {
         let mut skills = scan_claude_skills_dir(&skills_dir, "")?;
 
         // Project-level skills
-        for proj in iter_projects(&self.path.join("projects")) {
+        for proj in self.projects() {
             let dir = proj.repo_root.join(".claude").join("skills");
             skills.extend(scan_claude_skills_dir(&dir, &proj.label)?);
         }
@@ -212,7 +223,7 @@ impl Provider for ClaudeProvider {
         scan_plans_dir(&plans_dir, "", &mut plans);
 
         // Project-level plans in ~/.claude/projects/<encoded>/plans/
-        for proj in iter_projects(&self.path.join("projects")) {
+        for proj in self.projects() {
             scan_plans_dir(&proj.config_path.join("plans"), &proj.label, &mut plans);
         }
 
@@ -310,7 +321,7 @@ impl Provider for ClaudeProvider {
         }
 
         // Scan project directories for project-level commands
-        for proj in iter_projects(&self.path.join("projects")) {
+        for proj in self.projects() {
             let project_commands_dir = proj.repo_root.join(".claude").join("commands");
             if project_commands_dir.exists() {
                 for entry in WalkDir::new(&project_commands_dir)
@@ -346,7 +357,7 @@ impl Provider for ClaudeProvider {
     fn list_memories(&self) -> Result<Vec<MemoryEntry>, Box<dyn std::error::Error>> {
         let mut memories = Vec::new();
 
-        for proj in iter_projects(&self.path.join("projects")) {
+        for proj in self.projects() {
             let memory_dir = proj.config_path.join("memory");
             if !memory_dir.is_dir() {
                 continue;
@@ -403,40 +414,36 @@ impl Provider for ClaudeProvider {
         query: &str,
     ) -> Result<Vec<ContentSearchResult>, Box<dyn std::error::Error>> {
         let projects_dir = self.path.join("projects");
-        let mut results = Vec::new();
         let query_lower = query.to_lowercase();
 
         if !projects_dir.exists() || query_lower.is_empty() {
-            return Ok(results);
+            return Ok(Vec::new());
         }
 
-        for project_entry in fs::read_dir(&projects_dir)? {
-            let project_entry = project_entry?;
+        // Collect all session file paths first, then search in parallel with Rayon
+        let mut session_files: Vec<(PathBuf, String)> = Vec::new();
+        for project_entry in fs::read_dir(&projects_dir)?.filter_map(|e| e.ok()) {
             let project_path = project_entry.path();
-
             if !project_path.is_dir() {
                 continue;
             }
-
-            for file_entry in fs::read_dir(&project_path)? {
-                let file_entry = file_entry?;
+            for file_entry in fs::read_dir(&project_path)?.filter_map(|e| e.ok()) {
                 let file_path = file_entry.path();
-
-                if file_path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
-                    continue;
-                }
-
-                let session_id = file_path
-                    .file_stem()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_string();
-
-                if let Some(hit) = search_session_file(&file_path, &session_id, &query_lower) {
-                    results.push(hit);
+                if file_path.extension().and_then(|e| e.to_str()) == Some("jsonl") {
+                    let session_id = file_path
+                        .file_stem()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_string();
+                    session_files.push((file_path, session_id));
                 }
             }
         }
+
+        let mut results: Vec<ContentSearchResult> = session_files
+            .par_iter()
+            .filter_map(|(path, session_id)| search_session_file(path, session_id, &query_lower))
+            .collect();
 
         results.sort_by(|a, b| b.match_count.cmp(&a.match_count));
         Ok(results)
