@@ -36,6 +36,10 @@ impl Provider for CodexProvider {
         // Check for skills directory with SKILL.md files
         let has_skill_files = skills_dir.exists();
 
+        let has_project_skills = discover_known_project_roots()
+            .iter()
+            .any(|(_, root)| root.join(".codex").join("skills").exists());
+
         ProviderInfo {
             id: "codex".to_string(),
             name: "Codex CLI".to_string(),
@@ -44,7 +48,7 @@ impl Provider for CodexProvider {
                 has_sessions: sessions_dir.exists(),
                 has_instructions: agents_md.exists() || agents_override.exists(),
                 has_config: config_file.exists(),
-                has_skills: has_mcp_servers || has_skill_files,
+                has_skills: has_mcp_servers || has_skill_files || has_project_skills,
                 has_plans: false,
                 has_hooks: false,
                 has_commands: false,
@@ -230,6 +234,16 @@ impl Provider for CodexProvider {
         }
 
         skills.extend(scan_skill_md_files(&skills_dir)?);
+
+        // Scan known project roots for project-level .codex/skills/
+        for (project_name, repo_root) in discover_known_project_roots() {
+            let project_skills_dir = repo_root.join(".codex").join("skills");
+            let mut project_skills = scan_skill_md_files(&project_skills_dir)?;
+            for skill in &mut project_skills {
+                skill.project = project_name.clone();
+            }
+            skills.extend(project_skills);
+        }
 
         skills.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(skills)

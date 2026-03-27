@@ -348,6 +348,61 @@ pub(crate) fn description_from_first_line(content: &str) -> Option<String> {
     })
 }
 
+/// Discover known project root paths from providers that encode them (Claude, OpenCode).
+/// This allows providers that don't track project roots (Codex, Gemini) to find
+/// project-level config by checking these discovered roots.
+pub(crate) fn discover_known_project_roots() -> Vec<(String, PathBuf)> {
+    let mut roots = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+
+    let Some(home) = dirs::home_dir() else {
+        return roots;
+    };
+
+    // From Claude: ~/.claude/projects/<encoded-path>/
+    let claude_projects = home.join(".claude").join("projects");
+    if claude_projects.exists() {
+        if let Ok(entries) = std::fs::read_dir(&claude_projects) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                if entry.path().is_dir() {
+                    let name = entry.file_name().to_string_lossy().replace('-', "/");
+                    let root = PathBuf::from(&format!("/{}", name));
+                    if seen.insert(root.clone()) {
+                        roots.push((name, root));
+                    }
+                }
+            }
+        }
+    }
+
+    // From OpenCode: ~/.local/share/opencode/project/<encoded-path>/
+    let opencode_data = std::env::var("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| home.join(".local/share"))
+        .join("opencode")
+        .join("project");
+    if opencode_data.exists() {
+        if let Ok(entries) = std::fs::read_dir(&opencode_data) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                if entry.path().is_dir() {
+                    let dir_name = entry.file_name().to_string_lossy().to_string();
+                    let name = if dir_name.starts_with("home-") {
+                        format!("/{}", dir_name.replace('-', "/"))
+                    } else {
+                        dir_name.replace('-', "/")
+                    };
+                    let root = PathBuf::from(&name);
+                    if seen.insert(root.clone()) {
+                        roots.push((name, root));
+                    }
+                }
+            }
+        }
+    }
+
+    roots
+}
+
 // --- Provider resolution ---
 
 struct ResolvedProvider {

@@ -160,6 +160,18 @@ impl Provider for OpenCodeProvider {
             })
             .unwrap_or(false);
 
+        // Check project-level .opencode/ dirs for skills/commands
+        let has_project_content = self.project_dirs().iter().any(|dir| {
+            let name = dir
+                .file_name()
+                .and_then(|f| f.to_str())
+                .map(project_name_from_dir)
+                .unwrap_or_default();
+            let root = PathBuf::from(&name);
+            let oc = root.join(".opencode");
+            oc.join("skills").exists() || oc.join("commands").exists()
+        });
+
         ProviderInfo {
             id: "opencode".to_string(),
             name: "OpenCode".to_string(),
@@ -168,10 +180,10 @@ impl Provider for OpenCodeProvider {
                 has_sessions,
                 has_instructions: !agents_files.is_empty(),
                 has_config: config_file.is_some(),
-                has_skills: has_skill_dirs || has_mcp,
+                has_skills: has_skill_dirs || has_mcp || has_project_content,
                 has_plans: false,
                 has_hooks: false,
-                has_commands: !command_files.is_empty(),
+                has_commands: !command_files.is_empty() || has_project_content,
                 has_rules: false,
                 has_memories: false,
                 has_session_search: false,
@@ -344,7 +356,7 @@ impl Provider for OpenCodeProvider {
     fn list_skills(&self) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
         let mut skills = Vec::new();
 
-        // Scan all skill directories for SKILL.md files
+        // Scan home-level skill directories for SKILL.md files
         for skills_dir in self.skill_directories() {
             skills.extend(scan_skill_md_files(&skills_dir)?);
         }
@@ -364,6 +376,22 @@ impl Provider for OpenCodeProvider {
             }
         }
 
+        // Scan project directories for project-level .opencode/skills/
+        for project_dir in self.project_dirs() {
+            let project_name = project_dir
+                .file_name()
+                .and_then(|f| f.to_str())
+                .map(project_name_from_dir)
+                .unwrap_or_default();
+            let repo_root = PathBuf::from(&project_name);
+            let project_skills_dir = repo_root.join(".opencode").join("skills");
+            let mut project_skills = scan_skill_md_files(&project_skills_dir)?;
+            for skill in &mut project_skills {
+                skill.project = project_name.clone();
+            }
+            skills.extend(project_skills);
+        }
+
         skills.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(skills)
     }
@@ -371,6 +399,7 @@ impl Provider for OpenCodeProvider {
     fn list_commands(&self) -> Result<Vec<CommandEntry>, Box<dyn std::error::Error>> {
         let mut commands = Vec::new();
 
+        // Home-level commands
         for cmd_path in self.find_command_files() {
             let content = fs::read_to_string(&cmd_path).unwrap_or_default();
             let name = cmd_path
@@ -386,6 +415,40 @@ impl Provider for OpenCodeProvider {
                 description: description_from_first_line(&content),
                 content,
             });
+        }
+
+        // Scan project directories for project-level .opencode/commands/
+        for project_dir in self.project_dirs() {
+            let project_name = project_dir
+                .file_name()
+                .and_then(|f| f.to_str())
+                .map(project_name_from_dir)
+                .unwrap_or_default();
+            let repo_root = PathBuf::from(&project_name);
+            let project_commands_dir = repo_root.join(".opencode").join("commands");
+            if !project_commands_dir.exists() {
+                continue;
+            }
+            if let Ok(entries) = fs::read_dir(&project_commands_dir) {
+                for entry in entries.filter_map(|e| e.ok()) {
+                    let path = entry.path();
+                    if path.extension().and_then(|e| e.to_str()) == Some("md") {
+                        let content = fs::read_to_string(&path).unwrap_or_default();
+                        let name = path
+                            .file_stem()
+                            .and_then(|f| f.to_str())
+                            .unwrap_or("unknown")
+                            .to_string();
+                        commands.push(CommandEntry {
+                            name,
+                            path: path.to_string_lossy().to_string(),
+                            project: project_name.clone(),
+                            description: description_from_first_line(&content),
+                            content,
+                        });
+                    }
+                }
+            }
         }
 
         commands.sort_by(|a, b| a.name.cmp(&b.name));

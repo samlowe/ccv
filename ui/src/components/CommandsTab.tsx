@@ -6,8 +6,8 @@ import { listCommands } from "../hooks/useTauri";
 import type { CommandEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
 import { MarkdownViewer } from "./MarkdownViewer";
-import { ProjectFilter } from "./ProjectFilter";
 import { SearchFilter } from "./SearchFilter";
+import { SourceFilter } from "./SourceFilter";
 
 interface Props {
   providerId: ProviderId;
@@ -160,10 +160,9 @@ export function CommandsTab({ providerId }: Props) {
   );
 
   const filtered = useMemo(() => {
-    let list = commands;
-    if (projectFilter) {
-      list = list.filter((c) => c.project === projectFilter);
-    }
+    let list = projectFilter
+      ? commands.filter((c) => c.project === projectFilter)
+      : commands.filter((c) => c.project === "");
     return filterCommands(list, filter);
   }, [commands, filter, projectFilter]);
 
@@ -178,7 +177,7 @@ export function CommandsTab({ providerId }: Props) {
             placeholder="Filter commands..."
             resultCount={filtered.length}
           />
-          <ProjectFilter projects={projects} value={projectFilter} onChange={setProjectFilter} />
+          <SourceFilter projects={projects} value={projectFilter} onChange={setProjectFilter} />
           <div className="flex-1 overflow-y-auto p-2 space-y-2">
             <CommandListBody
               loading={loading}

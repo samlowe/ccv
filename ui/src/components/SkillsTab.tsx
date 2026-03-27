@@ -6,8 +6,8 @@ import { listSkills } from "../hooks/useTauri";
 import type { ProviderId, SkillEntry } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
 import { MarkdownViewer } from "./MarkdownViewer";
-import { ProjectFilter } from "./ProjectFilter";
 import { SearchFilter } from "./SearchFilter";
+import { SourceFilter } from "./SourceFilter";
 
 interface Props {
   providerId: ProviderId;
@@ -158,10 +158,9 @@ export function SkillsTab({ providerId }: Props) {
   );
 
   const filteredSkills = useMemo(() => {
-    let list = skills;
-    if (projectFilter) {
-      list = list.filter((s) => s.project === projectFilter);
-    }
+    let list = projectFilter
+      ? skills.filter((s) => s.project === projectFilter)
+      : skills.filter((s) => s.project === "");
     return filterSkills(list, filter);
   }, [skills, filter, projectFilter]);
 
@@ -176,7 +175,7 @@ export function SkillsTab({ providerId }: Props) {
             placeholder="Filter skills..."
             resultCount={filteredSkills.length}
           />
-          <ProjectFilter projects={projects} value={projectFilter} onChange={setProjectFilter} />
+          <SourceFilter projects={projects} value={projectFilter} onChange={setProjectFilter} />
           <div className="flex-1 overflow-y-auto p-2 space-y-2">
             <SkillsListBody
               loading={loading}
