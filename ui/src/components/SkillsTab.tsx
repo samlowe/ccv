@@ -7,7 +7,7 @@ import type { ProviderId, SkillEntry } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
-import { SourceFilter } from "./SourceFilter";
+import { ALL_SOURCES, SourceFilter } from "./SourceFilter";
 
 interface Props {
   providerId: ProviderId;
@@ -158,9 +158,12 @@ export function SkillsTab({ providerId }: Props) {
   );
 
   const filteredSkills = useMemo(() => {
-    let list = projectFilter
-      ? skills.filter((s) => s.project === projectFilter)
-      : skills.filter((s) => s.project === "");
+    let list =
+      projectFilter === ALL_SOURCES
+        ? skills
+        : projectFilter
+          ? skills.filter((s) => s.project === projectFilter)
+          : skills.filter((s) => s.project === "");
     return filterSkills(list, filter);
   }, [skills, filter, projectFilter]);
 

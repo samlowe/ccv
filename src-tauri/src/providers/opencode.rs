@@ -127,11 +127,8 @@ fn project_name_from_dir(dir_name: &str) -> String {
     // OpenCode uses the absolute path with "/" replaced by "-" as directory name.
     // Reconstruct a readable path: "home-user-project" -> "/home/user/project"
     // We detect the pattern by checking if it starts with "home-" or similar.
-    if dir_name.starts_with("home-") {
-        format!("/{}", dir_name.replace('-', "/"))
-    } else {
-        dir_name.replace('-', "/")
-    }
+    // Always prepend "/" — the encoded name is an absolute path with separators replaced.
+    format!("/{}", dir_name.replace('-', "/"))
 }
 
 /// Convert milliseconds-since-epoch to RFC3339 string.

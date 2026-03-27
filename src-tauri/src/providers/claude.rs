@@ -31,11 +31,13 @@ impl Provider for ClaudeProvider {
 
         let has_memories = projects_dir.exists() && has_memory_dirs(&projects_dir);
 
-        // Check project-level .claude/ dirs for skills/commands
-        let has_project_skills_or_commands = projects_dir.exists()
-            && has_project_claude_dirs(&projects_dir, &["skills", "commands"]);
-        let has_skills = skills_dir.exists() || has_project_skills_or_commands;
-        let has_commands = commands_dir.exists() || has_project_skills_or_commands;
+        // Check project-level .claude/ dirs for skills/commands separately
+        let has_project_skills =
+            projects_dir.exists() && has_project_claude_dirs(&projects_dir, &["skills"]);
+        let has_project_commands =
+            projects_dir.exists() && has_project_claude_dirs(&projects_dir, &["commands"]);
+        let has_skills = skills_dir.exists() || has_project_skills;
+        let has_commands = commands_dir.exists() || has_project_commands;
 
         ProviderInfo {
             id: "claude".to_string(),
@@ -147,95 +149,24 @@ impl Provider for ClaudeProvider {
     }
 
     fn list_skills(&self) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
+        // Home-level skills
         let skills_dir = self.path.join("skills");
-        let mut skills = scan_skill_md_files(&skills_dir)?;
+        let mut skills = scan_claude_skills_dir(&skills_dir, "")?;
 
-        // Claude also supports loose .md files at the top level of skills/
-        if skills_dir.exists() {
-            for entry in fs::read_dir(&skills_dir)? {
-                let entry = entry?;
-                let path = entry.path();
-                if path.is_file()
-                    && path.extension().and_then(|e| e.to_str()) == Some("md")
-                    && path.file_name().and_then(|f| f.to_str()) != Some("SKILL.md")
-                {
-                    let content = fs::read_to_string(&path)?;
-                    let (frontmatter, _body) = parse_frontmatter(&content);
-
-                    let name = frontmatter.get("name").cloned().unwrap_or_else(|| {
-                        path.file_stem()
-                            .and_then(|f| f.to_str())
-                            .unwrap_or("unknown")
-                            .to_string()
-                    });
-
-                    let description = frontmatter.get("description").cloned();
-
-                    skills.push(SkillEntry {
-                        name,
-                        path: path.to_string_lossy().to_string(),
-                        project: String::new(),
-                        description,
-                        content,
-                        frontmatter,
-                    });
-                }
-            }
-        }
-
-        // Scan project directories for project-level skills
+        // Project-level skills
         let projects_dir = self.path.join("projects");
         if projects_dir.exists() {
             for project_entry in fs::read_dir(&projects_dir)?.filter_map(|e| e.ok()) {
-                let project_path = project_entry.path();
-                if !project_path.is_dir() {
+                if !project_entry.path().is_dir() {
                     continue;
                 }
                 let project_name = project_entry
                     .file_name()
                     .to_string_lossy()
                     .replace('-', "/");
-
-                // The project directory name encodes the absolute path to the repo
                 let repo_root = PathBuf::from(&format!("/{}", project_name));
                 let project_skills_dir = repo_root.join(".claude").join("skills");
-
-                let mut project_skills = scan_skill_md_files(&project_skills_dir)?;
-                for skill in &mut project_skills {
-                    skill.project = project_name.clone();
-                }
-                skills.extend(project_skills);
-
-                // Also scan loose .md files
-                if project_skills_dir.exists() {
-                    if let Ok(entries) = fs::read_dir(&project_skills_dir) {
-                        for entry in entries.filter_map(|e| e.ok()) {
-                            let path = entry.path();
-                            if path.is_file()
-                                && path.extension().and_then(|e| e.to_str()) == Some("md")
-                                && path.file_name().and_then(|f| f.to_str()) != Some("SKILL.md")
-                            {
-                                let content = fs::read_to_string(&path)?;
-                                let (frontmatter, _body) = parse_frontmatter(&content);
-                                let name = frontmatter.get("name").cloned().unwrap_or_else(|| {
-                                    path.file_stem()
-                                        .and_then(|f| f.to_str())
-                                        .unwrap_or("unknown")
-                                        .to_string()
-                                });
-                                let description = frontmatter.get("description").cloned();
-                                skills.push(SkillEntry {
-                                    name,
-                                    path: path.to_string_lossy().to_string(),
-                                    project: project_name.clone(),
-                                    description,
-                                    content,
-                                    frontmatter,
-                                });
-                            }
-                        }
-                    }
-                }
+                skills.extend(scan_claude_skills_dir(&project_skills_dir, &project_name)?);
             }
         }
 
@@ -588,7 +519,50 @@ fn extract_hooks_from_settings(
     }
 }
 
-/// Check whether any project subdirectory contains a `memory/` directory.
+/// Scan a Claude skills directory: SKILL.md files (via walkdir) + loose .md files at the top level.
+/// Sets the `project` field on all returned entries.
+fn scan_claude_skills_dir(
+    skills_dir: &Path,
+    project: &str,
+) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
+    let mut skills = scan_skill_md_files(skills_dir)?;
+    for skill in &mut skills {
+        skill.project = project.to_string();
+    }
+
+    // Claude also supports loose .md files at the top level of skills/
+    if skills_dir.exists() {
+        for entry in fs::read_dir(skills_dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if path.is_file()
+                && path.extension().and_then(|e| e.to_str()) == Some("md")
+                && path.file_name().and_then(|f| f.to_str()) != Some("SKILL.md")
+            {
+                let content = fs::read_to_string(&path)?;
+                let (frontmatter, _body) = parse_frontmatter(&content);
+                let name = frontmatter.get("name").cloned().unwrap_or_else(|| {
+                    path.file_stem()
+                        .and_then(|f| f.to_str())
+                        .unwrap_or("unknown")
+                        .to_string()
+                });
+                let description = frontmatter.get("description").cloned();
+                skills.push(SkillEntry {
+                    name,
+                    path: path.to_string_lossy().to_string(),
+                    project: project.to_string(),
+                    description,
+                    content,
+                    frontmatter,
+                });
+            }
+        }
+    }
+
+    Ok(skills)
+}
+
 /// Check if any project's repo root has a `.claude/` dir with any of the given subdirectories.
 fn has_project_claude_dirs(projects_dir: &Path, subdirs: &[&str]) -> bool {
     let Ok(entries) = fs::read_dir(projects_dir) else {

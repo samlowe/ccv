@@ -7,7 +7,7 @@ import type { CommandEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
-import { SourceFilter } from "./SourceFilter";
+import { ALL_SOURCES, SourceFilter } from "./SourceFilter";
 
 interface Props {
   providerId: ProviderId;
@@ -160,9 +160,12 @@ export function CommandsTab({ providerId }: Props) {
   );
 
   const filtered = useMemo(() => {
-    let list = projectFilter
-      ? commands.filter((c) => c.project === projectFilter)
-      : commands.filter((c) => c.project === "");
+    let list =
+      projectFilter === ALL_SOURCES
+        ? commands
+        : projectFilter
+          ? commands.filter((c) => c.project === projectFilter)
+          : commands.filter((c) => c.project === "");
     return filterCommands(list, filter);
   }, [commands, filter, projectFilter]);
 
