@@ -165,6 +165,7 @@ impl Provider for GeminiProvider {
             instructions.push(InstructionEntry {
                 name: "GEMINI.md".to_string(),
                 path: global_md.to_string_lossy().to_string(),
+                project: String::new(),
                 content,
                 scope: "global".to_string(),
                 description: Some("Global Gemini CLI instructions".to_string()),

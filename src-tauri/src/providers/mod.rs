@@ -64,6 +64,7 @@ pub struct ToolUseInfo {
 pub struct InstructionEntry {
     pub name: String,
     pub path: String,
+    pub project: String,
     pub content: String,
     pub scope: String,
     pub description: Option<String>,
@@ -84,6 +85,7 @@ pub struct SkillEntry {
 pub struct PlanEntry {
     pub name: String,
     pub path: String,
+    pub project: String,
     pub content: String,
     pub modified: Option<String>,
 }

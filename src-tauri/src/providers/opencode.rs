@@ -331,6 +331,7 @@ impl Provider for OpenCodeProvider {
                     .unwrap_or("AGENTS.md")
                     .to_string(),
                 path: path.to_string_lossy().to_string(),
+                project: String::new(),
                 content,
                 scope,
                 description: Some("OpenCode instructions".to_string()),

@@ -9,6 +9,7 @@ import type { PlanEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
+import { ALL_SOURCES, SourceFilter } from "./SourceFilter";
 
 const PAGE_SIZE = 50;
 
@@ -165,6 +166,7 @@ export function PlansTab({ providerId }: Props) {
   const [plans, setPlans] = useState<PlanEntry[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<PlanEntry | null>(null);
   const [filter, setFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -173,6 +175,7 @@ export function PlansTab({ providerId }: Props) {
     if (!providerId) return;
     setSelectedPlan(null);
     setFilter("");
+    setProjectFilter("");
     setPage(0);
     let cancelled = false;
     Promise.resolve().then(() => {
@@ -198,7 +201,20 @@ export function PlansTab({ providerId }: Props) {
     };
   }, [providerId]);
 
-  const filteredPlans = useMemo(() => filterPlans(plans, filter), [plans, filter]);
+  const projects = useMemo(
+    () => [...new Set(plans.map((p) => p.project).filter((p) => p !== ""))].sort(),
+    [plans]
+  );
+
+  const filteredPlans = useMemo(() => {
+    let list =
+      projectFilter === ALL_SOURCES
+        ? plans
+        : projectFilter
+          ? plans.filter((p) => p.project === projectFilter)
+          : plans.filter((p) => p.project === "");
+    return filterPlans(list, filter);
+  }, [plans, filter, projectFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredPlans.length / PAGE_SIZE));
   const paginatedPlans = useMemo(() => {
@@ -224,6 +240,7 @@ export function PlansTab({ providerId }: Props) {
             placeholder="Filter plans..."
             resultCount={filteredPlans.length}
           />
+          <SourceFilter projects={projects} value={projectFilter} onChange={setProjectFilter} />
           <div className="flex-1 overflow-y-auto p-2 space-y-2">
             <PlansListBody
               loading={loading}

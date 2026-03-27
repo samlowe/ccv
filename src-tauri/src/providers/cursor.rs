@@ -160,6 +160,7 @@ impl Provider for CursorProvider {
                     instructions.push(InstructionEntry {
                         name,
                         path: path.to_string_lossy().to_string(),
+                        project: String::new(),
                         content,
                         scope: "global".to_string(),
                         description,
@@ -242,6 +243,7 @@ impl Provider for CursorProvider {
                     plans.push(PlanEntry {
                         name,
                         path: path.to_string_lossy().to_string(),
+                        project: String::new(),
                         content,
                         modified,
                     });

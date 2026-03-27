@@ -121,19 +121,56 @@ impl Provider for ClaudeProvider {
     fn list_instructions(&self) -> Result<Vec<InstructionEntry>, Box<dyn std::error::Error>> {
         let mut instructions = Vec::new();
 
-        // Check for global CLAUDE.md in ~/.claude/
-        let global_md = self.path.join("CLAUDE.md");
-        if global_md.exists() {
-            let content = fs::read_to_string(&global_md)?;
-            let (frontmatter, _body) = parse_frontmatter(&content);
-            instructions.push(InstructionEntry {
-                name: "CLAUDE.md".to_string(),
-                path: global_md.to_string_lossy().to_string(),
-                content,
-                scope: "global".to_string(),
-                description: Some("Global Claude Code instructions".to_string()),
-                frontmatter,
-            });
+        // Global instruction files in ~/.claude/
+        for filename in &["CLAUDE.md", "AGENT.md"] {
+            let md_path = self.path.join(filename);
+            if md_path.exists() {
+                let content = fs::read_to_string(&md_path)?;
+                let (frontmatter, _body) = parse_frontmatter(&content);
+                instructions.push(InstructionEntry {
+                    name: filename.to_string(),
+                    path: md_path.to_string_lossy().to_string(),
+                    project: String::new(),
+                    content,
+                    scope: "global".to_string(),
+                    description: Some(format!("Global {}", filename)),
+                    frontmatter,
+                });
+            }
+        }
+
+        // Project-level instruction files in each repo's root and .claude/
+        let projects_dir = self.path.join("projects");
+        if projects_dir.exists() {
+            for project_entry in fs::read_dir(&projects_dir)?.filter_map(|e| e.ok()) {
+                if !project_entry.path().is_dir() {
+                    continue;
+                }
+                let encoded = project_entry.file_name().to_string_lossy().to_string();
+                let repo_root = decode_project_dir_to_path(&encoded);
+                let project_label = repo_root.to_string_lossy().to_string();
+
+                // Check for CLAUDE.md and AGENT.md in repo root and .claude/
+                let search_dirs: Vec<PathBuf> = vec![repo_root.clone(), repo_root.join(".claude")];
+                for dir in &search_dirs {
+                    for filename in &["CLAUDE.md", "AGENT.md"] {
+                        let md_path = dir.join(filename);
+                        if md_path.exists() {
+                            let content = fs::read_to_string(&md_path)?;
+                            let (frontmatter, _body) = parse_frontmatter(&content);
+                            instructions.push(InstructionEntry {
+                                name: filename.to_string(),
+                                path: md_path.to_string_lossy().to_string(),
+                                project: project_label.clone(),
+                                content,
+                                scope: "project".to_string(),
+                                description: None,
+                                frontmatter,
+                            });
+                        }
+                    }
+                }
+            }
         }
 
         Ok(instructions)
@@ -173,41 +210,24 @@ impl Provider for ClaudeProvider {
     }
 
     fn list_plans(&self) -> Result<Vec<PlanEntry>, Box<dyn std::error::Error>> {
-        let plans_dir = self.path.join("plans");
         let mut plans = Vec::new();
 
-        if !plans_dir.exists() {
-            return Ok(plans);
-        }
+        // Home-level plans in ~/.claude/plans/
+        let plans_dir = self.path.join("plans");
+        scan_plans_dir(&plans_dir, "", &mut plans);
 
-        for entry in WalkDir::new(&plans_dir)
-            .min_depth(1)
-            .into_iter()
-            .filter_map(|e| e.ok())
-        {
-            let path = entry.path();
-            if path.is_file() {
-                let content = fs::read_to_string(path).unwrap_or_default();
-                let name = path
-                    .file_stem()
-                    .and_then(|f| f.to_str())
-                    .unwrap_or("unknown")
-                    .to_string();
-
-                let modified = fs::metadata(path)
-                    .ok()
-                    .and_then(|m| m.modified().ok())
-                    .map(|t| {
-                        let datetime: chrono::DateTime<chrono::Utc> = t.into();
-                        datetime.to_rfc3339()
-                    });
-
-                plans.push(PlanEntry {
-                    name,
-                    path: path.to_string_lossy().to_string(),
-                    content,
-                    modified,
-                });
+        // Project-level plans in <repo>/.claude/plans/
+        let projects_dir = self.path.join("projects");
+        if projects_dir.exists() {
+            for project_entry in fs::read_dir(&projects_dir)?.filter_map(|e| e.ok()) {
+                if !project_entry.path().is_dir() {
+                    continue;
+                }
+                let encoded = project_entry.file_name().to_string_lossy().to_string();
+                let repo_root = decode_project_dir_to_path(&encoded);
+                let project_label = repo_root.to_string_lossy().to_string();
+                let project_plans_dir = repo_root.join(".claude").join("plans");
+                scan_plans_dir(&project_plans_dir, &project_label, &mut plans);
             }
         }
 
@@ -516,6 +536,44 @@ fn extract_hooks_from_settings(
 
 /// Scan a Claude skills directory: SKILL.md files (via walkdir) + loose .md files at the top level.
 /// Sets the `project` field on all returned entries.
+/// Scan a directory for plan files, appending to `plans`.
+fn scan_plans_dir(dir: &Path, project: &str, plans: &mut Vec<PlanEntry>) {
+    if !dir.exists() {
+        return;
+    }
+    for entry in WalkDir::new(dir)
+        .min_depth(1)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
+        let path = entry.path();
+        if path.is_file() {
+            let content = fs::read_to_string(path).unwrap_or_default();
+            let name = path
+                .file_stem()
+                .and_then(|f| f.to_str())
+                .unwrap_or("unknown")
+                .to_string();
+
+            let modified = fs::metadata(path)
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .map(|t| {
+                    let datetime: chrono::DateTime<chrono::Utc> = t.into();
+                    datetime.to_rfc3339()
+                });
+
+            plans.push(PlanEntry {
+                name,
+                path: path.to_string_lossy().to_string(),
+                project: project.to_string(),
+                content,
+                modified,
+            });
+        }
+    }
+}
+
 fn scan_claude_skills_dir(
     skills_dir: &Path,
     project: &str,

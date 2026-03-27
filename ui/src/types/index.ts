@@ -47,6 +47,7 @@ export interface ToolUseInfo {
 export interface InstructionEntry {
   name: string;
   path: string;
+  project: string;
   content: string;
   scope: string;
   description: string | null;
@@ -65,6 +66,7 @@ export interface SkillEntry {
 export interface PlanEntry {
   name: string;
   path: string;
+  project: string;
   content: string;
   modified: string | null;
 }

@@ -136,6 +136,7 @@ impl Provider for CodexProvider {
                 instructions.push(InstructionEntry {
                     name: "AGENTS.override.md".to_string(),
                     path: override_md.to_string_lossy().to_string(),
+                    project: String::new(),
                     content,
                     scope: "global".to_string(),
                     description: Some("Global Codex override instructions".to_string()),
@@ -152,6 +153,7 @@ impl Provider for CodexProvider {
                 instructions.push(InstructionEntry {
                     name: "AGENTS.md".to_string(),
                     path: agents_md.to_string_lossy().to_string(),
+                    project: String::new(),
                     content,
                     scope: "global".to_string(),
                     description: Some("Global Codex instructions".to_string()),

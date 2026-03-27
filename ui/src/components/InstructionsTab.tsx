@@ -8,6 +8,7 @@ import type { InstructionEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
+import { ALL_SOURCES, SourceFilter } from "./SourceFilter";
 
 interface Props {
   providerId: ProviderId;
@@ -87,6 +88,7 @@ export function InstructionsTab({ providerId }: Props) {
   const [instructions, setInstructions] = useState<InstructionEntry[]>([]);
   const [selected, setSelected] = useState<InstructionEntry | null>(null);
   const [filter, setFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -94,6 +96,7 @@ export function InstructionsTab({ providerId }: Props) {
     if (!providerId) return;
     setSelected(null);
     setFilter("");
+    setProjectFilter("");
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
@@ -118,10 +121,21 @@ export function InstructionsTab({ providerId }: Props) {
     };
   }, [providerId]);
 
+  const projects = useMemo(
+    () => [...new Set(instructions.map((i) => i.project).filter((p) => p !== ""))].sort(),
+    [instructions]
+  );
+
   const filtered = useMemo(() => {
-    if (!filter.trim()) return instructions;
-    return instructions.filter((e) => matchesFilter(e, filter));
-  }, [instructions, filter]);
+    let list =
+      projectFilter === ALL_SOURCES
+        ? instructions
+        : projectFilter
+          ? instructions.filter((i) => i.project === projectFilter)
+          : instructions.filter((i) => i.project === "");
+    if (!filter.trim()) return list;
+    return list.filter((e) => matchesFilter(e, filter));
+  }, [instructions, filter, projectFilter]);
 
   return (
     <div className="flex flex-col h-full">
@@ -134,6 +148,7 @@ export function InstructionsTab({ providerId }: Props) {
             placeholder="Filter instructions..."
             resultCount={filtered.length}
           />
+          <SourceFilter projects={projects} value={projectFilter} onChange={setProjectFilter} />
           <div className="flex-1 overflow-y-auto p-2 space-y-2">
             {loading ? (
               <div className="p-4 text-sm text-center text-muted-foreground">
