@@ -74,10 +74,10 @@ impl Provider for ClaudeProvider {
                 continue;
             }
 
-            let project_name = project_entry
-                .file_name()
+            let encoded = project_entry.file_name().to_string_lossy().to_string();
+            let project_name = decode_project_dir_to_path(&encoded)
                 .to_string_lossy()
-                .replace('-', "/");
+                .to_string();
 
             for file_entry in fs::read_dir(&project_path)? {
                 let file_entry = file_entry?;
@@ -160,13 +160,11 @@ impl Provider for ClaudeProvider {
                 if !project_entry.path().is_dir() {
                     continue;
                 }
-                let project_name = project_entry
-                    .file_name()
-                    .to_string_lossy()
-                    .replace('-', "/");
-                let repo_root = PathBuf::from(&format!("/{}", project_name));
+                let encoded = project_entry.file_name().to_string_lossy().to_string();
+                let repo_root = decode_project_dir_to_path(&encoded);
+                let project_label = repo_root.to_string_lossy().to_string();
                 let project_skills_dir = repo_root.join(".claude").join("skills");
-                skills.extend(scan_claude_skills_dir(&project_skills_dir, &project_name)?);
+                skills.extend(scan_claude_skills_dir(&project_skills_dir, &project_label)?);
             }
         }
 
@@ -314,12 +312,9 @@ impl Provider for ClaudeProvider {
                 if !project_path.is_dir() {
                     continue;
                 }
-                let project_name = project_entry
-                    .file_name()
-                    .to_string_lossy()
-                    .replace('-', "/");
-
-                let repo_root = PathBuf::from(&format!("/{}", project_name));
+                let encoded = project_entry.file_name().to_string_lossy().to_string();
+                let repo_root = decode_project_dir_to_path(&encoded);
+                let project_name = repo_root.to_string_lossy().to_string();
                 let project_commands_dir = repo_root.join(".claude").join("commands");
 
                 if !project_commands_dir.exists() {
@@ -372,10 +367,10 @@ impl Provider for ClaudeProvider {
                 continue;
             }
 
-            let project_name = project_entry
-                .file_name()
+            let encoded = project_entry.file_name().to_string_lossy().to_string();
+            let project_name = decode_project_dir_to_path(&encoded)
                 .to_string_lossy()
-                .replace('-', "/");
+                .to_string();
 
             let memory_dir = project_path.join("memory");
             if !memory_dir.exists() || !memory_dir.is_dir() {
@@ -572,8 +567,8 @@ fn has_project_claude_dirs(projects_dir: &Path, subdirs: &[&str]) -> bool {
         if !entry.path().is_dir() {
             continue;
         }
-        let project_name = entry.file_name().to_string_lossy().replace('-', "/");
-        let repo_root = PathBuf::from(&format!("/{}", project_name));
+        let encoded = entry.file_name().to_string_lossy().to_string();
+        let repo_root = decode_project_dir_to_path(&encoded);
         let claude_dir = repo_root.join(".claude");
         for subdir in subdirs {
             if claude_dir.join(subdir).exists() {

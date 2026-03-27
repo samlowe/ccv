@@ -122,13 +122,12 @@ impl OpenCodeProvider {
 }
 
 /// Convert a project directory name (e.g. "home-samlowe-personal-git-myproject") to a
-/// human-readable project path by replacing leading path separators with "/".
+/// human-readable project path. Delegates to the shared decoder which checks the
+/// filesystem to correctly handle literal hyphens in directory names.
 fn project_name_from_dir(dir_name: &str) -> String {
-    // OpenCode uses the absolute path with "/" replaced by "-" as directory name.
-    // Reconstruct a readable path: "home-user-project" -> "/home/user/project"
-    // We detect the pattern by checking if it starts with "home-" or similar.
-    // Always prepend "/" — the encoded name is an absolute path with separators replaced.
-    format!("/{}", dir_name.replace('-', "/"))
+    decode_project_dir_to_path(dir_name)
+        .to_string_lossy()
+        .to_string()
 }
 
 /// Convert milliseconds-since-epoch to RFC3339 string.

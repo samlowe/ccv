@@ -293,12 +293,28 @@ fn read_workspace_folder_path(workspace_path: &Path) -> Option<PathBuf> {
     let content = fs::read_to_string(workspace_path.join("workspace.json")).ok()?;
     let parsed: serde_json::Value = serde_json::from_str(&content).ok()?;
     let folder = parsed.get("folder")?.as_str()?;
-    let decoded = if let Some(stripped) = folder.strip_prefix("file://") {
-        stripped.to_string()
-    } else {
-        folder.to_string()
-    };
+    let stripped = folder.strip_prefix("file://").unwrap_or(folder);
+    let decoded = percent_decode(stripped);
     Some(PathBuf::from(decoded))
+}
+
+/// Decode percent-encoded characters in a URI path (e.g. `%20` → ` `, `%23` → `#`).
+fn percent_decode(input: &str) -> String {
+    let mut result = Vec::with_capacity(input.len());
+    let bytes = input.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(byte) = u8::from_str_radix(&input[i + 1..i + 3], 16) {
+                result.push(byte);
+                i += 3;
+                continue;
+            }
+        }
+        result.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(result).unwrap_or_else(|_| input.to_string())
 }
 
 // --- Cursor-specific helpers ---
@@ -461,11 +477,12 @@ fn read_workspace_project_name(workspace_path: &Path) -> String {
 
     match folder {
         Some(f) => {
-            let path = f.strip_prefix("file://").unwrap_or(f);
-            Path::new(path)
+            let stripped = f.strip_prefix("file://").unwrap_or(f);
+            let path = percent_decode(stripped);
+            Path::new(&path)
                 .file_name()
                 .and_then(|f| f.to_str())
-                .unwrap_or(path)
+                .unwrap_or(&path)
                 .to_string()
         }
         None => fallback(),
