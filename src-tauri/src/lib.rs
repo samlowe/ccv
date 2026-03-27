@@ -120,6 +120,16 @@ async fn read_config(provider_id: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn list_configs(provider_id: String) -> Result<Vec<providers::ConfigEntry>, String> {
+    async_runtime::spawn_blocking(move || {
+        let provider = providers::get_provider(&provider_id)?;
+        provider.list_configs().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 fn read_file_content(path: String) -> Result<String, String> {
     std::fs::read_to_string(&path).map_err(|e| format!("Failed to read {}: {}", path, e))
 }
@@ -157,6 +167,7 @@ pub fn run() {
             list_rules,
             list_memories,
             read_config,
+            list_configs,
             search_sessions,
         ])
         .run(tauri::generate_context!())

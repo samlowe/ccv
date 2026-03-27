@@ -122,7 +122,7 @@ impl Provider for ClaudeProvider {
         let mut instructions = Vec::new();
 
         // Global instruction files in ~/.claude/
-        for filename in &["CLAUDE.md", "AGENT.md"] {
+        for filename in &["CLAUDE.md", "AGENT.md", "AGENTS.md"] {
             let md_path = self.path.join(filename);
             if md_path.exists() {
                 let content = fs::read_to_string(&md_path)?;
@@ -150,10 +150,10 @@ impl Provider for ClaudeProvider {
                 let repo_root = decode_project_dir_to_path(&encoded);
                 let project_label = repo_root.to_string_lossy().to_string();
 
-                // Check for CLAUDE.md and AGENT.md in repo root and .claude/
+                // Check for CLAUDE.md, AGENT.md, and AGENTS.md in repo root and .claude/
                 let search_dirs: Vec<PathBuf> = vec![repo_root.clone(), repo_root.join(".claude")];
                 for dir in &search_dirs {
-                    for filename in &["CLAUDE.md", "AGENT.md"] {
+                    for filename in &["CLAUDE.md", "AGENT.md", "AGENTS.md"] {
                         let md_path = dir.join(filename);
                         if md_path.exists() {
                             let content = fs::read_to_string(&md_path)?;
@@ -183,6 +183,48 @@ impl Provider for ClaudeProvider {
         } else {
             Ok("{}".to_string())
         }
+    }
+
+    fn list_configs(&self) -> Result<Vec<ConfigEntry>, Box<dyn std::error::Error>> {
+        let mut configs = Vec::new();
+
+        // Home-level settings.json
+        let settings_path = self.path.join("settings.json");
+        if settings_path.exists() {
+            configs.push(ConfigEntry {
+                name: "settings.json".to_string(),
+                path: settings_path.to_string_lossy().to_string(),
+                project: String::new(),
+                content: fs::read_to_string(&settings_path)?,
+                language: "json".to_string(),
+            });
+        }
+
+        // Project-level .claude/settings.json in each repo
+        let projects_dir = self.path.join("projects");
+        if projects_dir.exists() {
+            for project_entry in fs::read_dir(&projects_dir)?.filter_map(|e| e.ok()) {
+                if !project_entry.path().is_dir() {
+                    continue;
+                }
+                let encoded = project_entry.file_name().to_string_lossy().to_string();
+                let repo_root = decode_project_dir_to_path(&encoded);
+                let project_label = repo_root.to_string_lossy().to_string();
+
+                let project_settings = repo_root.join(".claude").join("settings.json");
+                if project_settings.exists() {
+                    configs.push(ConfigEntry {
+                        name: "settings.json".to_string(),
+                        path: project_settings.to_string_lossy().to_string(),
+                        project: project_label,
+                        content: fs::read_to_string(&project_settings)?,
+                        language: "json".to_string(),
+                    });
+                }
+            }
+        }
+
+        Ok(configs)
     }
 
     fn list_skills(&self) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
@@ -216,17 +258,19 @@ impl Provider for ClaudeProvider {
         let plans_dir = self.path.join("plans");
         scan_plans_dir(&plans_dir, "", &mut plans);
 
-        // Project-level plans in <repo>/.claude/plans/
+        // Project-level plans in ~/.claude/projects/<encoded>/plans/
         let projects_dir = self.path.join("projects");
         if projects_dir.exists() {
             for project_entry in fs::read_dir(&projects_dir)?.filter_map(|e| e.ok()) {
-                if !project_entry.path().is_dir() {
+                let project_path = project_entry.path();
+                if !project_path.is_dir() {
                     continue;
                 }
                 let encoded = project_entry.file_name().to_string_lossy().to_string();
                 let repo_root = decode_project_dir_to_path(&encoded);
                 let project_label = repo_root.to_string_lossy().to_string();
-                let project_plans_dir = repo_root.join(".claude").join("plans");
+                // Plans stored inside Claude's own project dir
+                let project_plans_dir = project_path.join("plans");
                 scan_plans_dir(&project_plans_dir, &project_label, &mut plans);
             }
         }

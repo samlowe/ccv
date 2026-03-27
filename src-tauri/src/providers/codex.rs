@@ -90,16 +90,9 @@ impl Provider for CodexProvider {
                 .to_string_lossy()
                 .to_string();
 
-            // Derive project/date from directory structure (YYYY/MM/DD)
-            let project = file_path
-                .parent()
-                .map(|p| {
-                    p.strip_prefix(&sessions_dir)
-                        .unwrap_or(p)
-                        .to_string_lossy()
-                        .to_string()
-                })
-                .unwrap_or_default();
+            // Codex sessions are organized by date (YYYY/MM/DD), not by project.
+            // Leave project empty since there's no project association.
+            let project = String::new();
 
             let metadata = fs::metadata(file_path)?;
             let size_bytes = metadata.len();

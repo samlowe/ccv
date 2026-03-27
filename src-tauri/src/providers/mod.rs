@@ -100,6 +100,15 @@ pub struct HookConfig {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ConfigEntry {
+    pub name: String,
+    pub path: String,
+    pub project: String,
+    pub content: String,
+    pub language: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct CommandEntry {
     pub name: String,
     pub path: String,
@@ -152,6 +161,9 @@ pub trait Provider: Send + Sync {
     fn list_instructions(&self) -> Result<Vec<InstructionEntry>, Box<dyn std::error::Error>>;
     fn read_config(&self) -> Result<String, Box<dyn std::error::Error>>;
 
+    fn list_configs(&self) -> Result<Vec<ConfigEntry>, Box<dyn std::error::Error>> {
+        Ok(vec![])
+    }
     fn list_skills(&self) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
         Ok(vec![])
     }

@@ -71,6 +71,14 @@ export interface PlanEntry {
   modified: string | null;
 }
 
+export interface ConfigEntry {
+  name: string;
+  path: string;
+  project: string;
+  content: string;
+  language: string;
+}
+
 export interface HookConfig {
   event: string;
   matcher: string;
