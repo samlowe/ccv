@@ -59,27 +59,10 @@ impl Provider for ClaudeProvider {
     }
 
     fn list_sessions(&self) -> Result<Vec<SessionEntry>, Box<dyn std::error::Error>> {
-        let projects_dir = self.path.join("projects");
         let mut sessions = Vec::new();
 
-        if !projects_dir.exists() {
-            return Ok(sessions);
-        }
-
-        for project_entry in fs::read_dir(&projects_dir)? {
-            let project_entry = project_entry?;
-            let project_path = project_entry.path();
-
-            if !project_path.is_dir() {
-                continue;
-            }
-
-            let encoded = project_entry.file_name().to_string_lossy().to_string();
-            let project_name = decode_project_dir_to_path(&encoded)
-                .to_string_lossy()
-                .to_string();
-
-            for file_entry in fs::read_dir(&project_path)? {
+        for proj in iter_projects(&self.path.join("projects")) {
+            for file_entry in fs::read_dir(&proj.config_path)? {
                 let file_entry = file_entry?;
                 let file_path = file_entry.path();
 
@@ -101,7 +84,7 @@ impl Provider for ClaudeProvider {
                 sessions.push(SessionEntry {
                     id: session_id,
                     path: file_path.to_string_lossy().to_string(),
-                    project: project_name.clone(),
+                    project: proj.label.clone(),
                     timestamp: summary.timestamp,
                     first_message: summary.first_message,
                     message_count: summary.message_count,
@@ -140,34 +123,23 @@ impl Provider for ClaudeProvider {
         }
 
         // Project-level instruction files in each repo's root and .claude/
-        let projects_dir = self.path.join("projects");
-        if projects_dir.exists() {
-            for project_entry in fs::read_dir(&projects_dir)?.filter_map(|e| e.ok()) {
-                if !project_entry.path().is_dir() {
-                    continue;
-                }
-                let encoded = project_entry.file_name().to_string_lossy().to_string();
-                let repo_root = decode_project_dir_to_path(&encoded);
-                let project_label = repo_root.to_string_lossy().to_string();
-
-                // Check for CLAUDE.md, AGENT.md, and AGENTS.md in repo root and .claude/
-                let search_dirs: Vec<PathBuf> = vec![repo_root.clone(), repo_root.join(".claude")];
-                for dir in &search_dirs {
-                    for filename in &["CLAUDE.md", "AGENT.md", "AGENTS.md"] {
-                        let md_path = dir.join(filename);
-                        if md_path.exists() {
-                            let content = fs::read_to_string(&md_path)?;
-                            let (frontmatter, _body) = parse_frontmatter(&content);
-                            instructions.push(InstructionEntry {
-                                name: filename.to_string(),
-                                path: md_path.to_string_lossy().to_string(),
-                                project: project_label.clone(),
-                                content,
-                                scope: "project".to_string(),
-                                description: None,
-                                frontmatter,
-                            });
-                        }
+        for proj in iter_projects(&self.path.join("projects")) {
+            let search_dirs = [proj.repo_root.clone(), proj.repo_root.join(".claude")];
+            for dir in &search_dirs {
+                for filename in &["CLAUDE.md", "AGENT.md", "AGENTS.md"] {
+                    let md_path = dir.join(filename);
+                    if md_path.exists() {
+                        let content = fs::read_to_string(&md_path)?;
+                        let (frontmatter, _body) = parse_frontmatter(&content);
+                        instructions.push(InstructionEntry {
+                            name: filename.to_string(),
+                            path: md_path.to_string_lossy().to_string(),
+                            project: proj.label.clone(),
+                            content,
+                            scope: "project".to_string(),
+                            description: None,
+                            frontmatter,
+                        });
                     }
                 }
             }
@@ -201,26 +173,16 @@ impl Provider for ClaudeProvider {
         }
 
         // Project-level .claude/settings.json in each repo
-        let projects_dir = self.path.join("projects");
-        if projects_dir.exists() {
-            for project_entry in fs::read_dir(&projects_dir)?.filter_map(|e| e.ok()) {
-                if !project_entry.path().is_dir() {
-                    continue;
-                }
-                let encoded = project_entry.file_name().to_string_lossy().to_string();
-                let repo_root = decode_project_dir_to_path(&encoded);
-                let project_label = repo_root.to_string_lossy().to_string();
-
-                let project_settings = repo_root.join(".claude").join("settings.json");
-                if project_settings.exists() {
-                    configs.push(ConfigEntry {
-                        name: "settings.json".to_string(),
-                        path: project_settings.to_string_lossy().to_string(),
-                        project: project_label,
-                        content: fs::read_to_string(&project_settings)?,
-                        language: "json".to_string(),
-                    });
-                }
+        for proj in iter_projects(&self.path.join("projects")) {
+            let project_settings = proj.repo_root.join(".claude").join("settings.json");
+            if project_settings.exists() {
+                configs.push(ConfigEntry {
+                    name: "settings.json".to_string(),
+                    path: project_settings.to_string_lossy().to_string(),
+                    project: proj.label,
+                    content: fs::read_to_string(&project_settings)?,
+                    language: "json".to_string(),
+                });
             }
         }
 
@@ -233,18 +195,9 @@ impl Provider for ClaudeProvider {
         let mut skills = scan_claude_skills_dir(&skills_dir, "")?;
 
         // Project-level skills
-        let projects_dir = self.path.join("projects");
-        if projects_dir.exists() {
-            for project_entry in fs::read_dir(&projects_dir)?.filter_map(|e| e.ok()) {
-                if !project_entry.path().is_dir() {
-                    continue;
-                }
-                let encoded = project_entry.file_name().to_string_lossy().to_string();
-                let repo_root = decode_project_dir_to_path(&encoded);
-                let project_label = repo_root.to_string_lossy().to_string();
-                let project_skills_dir = repo_root.join(".claude").join("skills");
-                skills.extend(scan_claude_skills_dir(&project_skills_dir, &project_label)?);
-            }
+        for proj in iter_projects(&self.path.join("projects")) {
+            let dir = proj.repo_root.join(".claude").join("skills");
+            skills.extend(scan_claude_skills_dir(&dir, &proj.label)?);
         }
 
         skills.sort_by(|a, b| a.name.cmp(&b.name));
@@ -259,20 +212,8 @@ impl Provider for ClaudeProvider {
         scan_plans_dir(&plans_dir, "", &mut plans);
 
         // Project-level plans in ~/.claude/projects/<encoded>/plans/
-        let projects_dir = self.path.join("projects");
-        if projects_dir.exists() {
-            for project_entry in fs::read_dir(&projects_dir)?.filter_map(|e| e.ok()) {
-                let project_path = project_entry.path();
-                if !project_path.is_dir() {
-                    continue;
-                }
-                let encoded = project_entry.file_name().to_string_lossy().to_string();
-                let repo_root = decode_project_dir_to_path(&encoded);
-                let project_label = repo_root.to_string_lossy().to_string();
-                // Plans stored inside Claude's own project dir
-                let project_plans_dir = project_path.join("plans");
-                scan_plans_dir(&project_plans_dir, &project_label, &mut plans);
-            }
+        for proj in iter_projects(&self.path.join("projects")) {
+            scan_plans_dir(&proj.config_path.join("plans"), &proj.label, &mut plans);
         }
 
         plans.sort_by(|a, b| b.modified.cmp(&a.modified));
@@ -369,22 +310,9 @@ impl Provider for ClaudeProvider {
         }
 
         // Scan project directories for project-level commands
-        let projects_dir = self.path.join("projects");
-        if projects_dir.exists() {
-            for project_entry in fs::read_dir(&projects_dir)?.filter_map(|e| e.ok()) {
-                let project_path = project_entry.path();
-                if !project_path.is_dir() {
-                    continue;
-                }
-                let encoded = project_entry.file_name().to_string_lossy().to_string();
-                let repo_root = decode_project_dir_to_path(&encoded);
-                let project_name = repo_root.to_string_lossy().to_string();
-                let project_commands_dir = repo_root.join(".claude").join("commands");
-
-                if !project_commands_dir.exists() {
-                    continue;
-                }
-
+        for proj in iter_projects(&self.path.join("projects")) {
+            let project_commands_dir = proj.repo_root.join(".claude").join("commands");
+            if project_commands_dir.exists() {
                 for entry in WalkDir::new(&project_commands_dir)
                     .min_depth(1)
                     .into_iter()
@@ -402,7 +330,7 @@ impl Provider for ClaudeProvider {
                         commands.push(CommandEntry {
                             name,
                             path: path.to_string_lossy().to_string(),
-                            project: project_name.clone(),
+                            project: proj.label.clone(),
                             description: description_from_first_line(&content),
                             content,
                         });
@@ -416,28 +344,11 @@ impl Provider for ClaudeProvider {
     }
 
     fn list_memories(&self) -> Result<Vec<MemoryEntry>, Box<dyn std::error::Error>> {
-        let projects_dir = self.path.join("projects");
         let mut memories = Vec::new();
 
-        if !projects_dir.exists() {
-            return Ok(memories);
-        }
-
-        for project_entry in fs::read_dir(&projects_dir)? {
-            let project_entry = project_entry?;
-            let project_path = project_entry.path();
-
-            if !project_path.is_dir() {
-                continue;
-            }
-
-            let encoded = project_entry.file_name().to_string_lossy().to_string();
-            let project_name = decode_project_dir_to_path(&encoded)
-                .to_string_lossy()
-                .to_string();
-
-            let memory_dir = project_path.join("memory");
-            if !memory_dir.exists() || !memory_dir.is_dir() {
+        for proj in iter_projects(&self.path.join("projects")) {
+            let memory_dir = proj.config_path.join("memory");
+            if !memory_dir.is_dir() {
                 continue;
             }
 
@@ -474,7 +385,7 @@ impl Provider for ClaudeProvider {
                 memories.push(MemoryEntry {
                     name,
                     path: file_path.to_string_lossy().to_string(),
-                    project: project_name.clone(),
+                    project: proj.label.clone(),
                     content,
                     modified,
                     description,
@@ -578,8 +489,37 @@ fn extract_hooks_from_settings(
     }
 }
 
-/// Scan a Claude skills directory: SKILL.md files (via walkdir) + loose .md files at the top level.
-/// Sets the `project` field on all returned entries.
+/// A decoded project entry from `~/.claude/projects/<encoded>/`.
+struct ProjectInfo {
+    /// Display label (the decoded absolute path as a string).
+    label: String,
+    /// The decoded repo root path on the real filesystem.
+    repo_root: PathBuf,
+    /// The path inside Claude's config dir (`~/.claude/projects/<encoded>/`).
+    config_path: PathBuf,
+}
+
+/// Iterate over project directories in `projects_dir`, decoding each to a `ProjectInfo`.
+fn iter_projects(projects_dir: &Path) -> Vec<ProjectInfo> {
+    let Ok(entries) = fs::read_dir(projects_dir) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().is_dir())
+        .map(|e| {
+            let encoded = e.file_name().to_string_lossy().to_string();
+            let repo_root = decode_project_dir_to_path(&encoded);
+            let label = repo_root.to_string_lossy().to_string();
+            ProjectInfo {
+                label,
+                repo_root,
+                config_path: e.path(),
+            }
+        })
+        .collect()
+}
+
 /// Scan a directory for plan files, appending to `plans`.
 fn scan_plans_dir(dir: &Path, project: &str, plans: &mut Vec<PlanEntry>) {
     if !dir.exists() {
@@ -662,23 +602,10 @@ fn scan_claude_skills_dir(
 
 /// Check if any project's repo root has a `.claude/` dir with any of the given subdirectories.
 fn has_project_claude_dirs(projects_dir: &Path, subdirs: &[&str]) -> bool {
-    let Ok(entries) = fs::read_dir(projects_dir) else {
-        return false;
-    };
-    for entry in entries.flatten() {
-        if !entry.path().is_dir() {
-            continue;
-        }
-        let encoded = entry.file_name().to_string_lossy().to_string();
-        let repo_root = decode_project_dir_to_path(&encoded);
-        let claude_dir = repo_root.join(".claude");
-        for subdir in subdirs {
-            if claude_dir.join(subdir).exists() {
-                return true;
-            }
-        }
-    }
-    false
+    iter_projects(projects_dir).iter().any(|proj| {
+        let claude_dir = proj.repo_root.join(".claude");
+        subdirs.iter().any(|s| claude_dir.join(s).exists())
+    })
 }
 
 fn has_memory_dirs(projects_dir: &Path) -> bool {

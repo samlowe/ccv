@@ -4,13 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
+import { useProjectFilter } from "../hooks/useProjectFilter";
 import { listPlans } from "../hooks/useTauri";
 import type { PlanEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
 import { FileActions } from "./FileActions";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
-import { ALL_SOURCES, SourceFilter } from "./SourceFilter";
+import { SourceFilter } from "./SourceFilter";
 
 const PAGE_SIZE = 50;
 
@@ -203,20 +204,12 @@ export function PlansTab({ providerId }: Props) {
     };
   }, [providerId]);
 
-  const projects = useMemo(
-    () => [...new Set(plans.map((p) => p.project).filter((p) => p !== ""))].sort(),
-    [plans]
-  );
+  const { projects, filtered: projectFiltered } = useProjectFilter(plans, projectFilter);
 
-  const filteredPlans = useMemo(() => {
-    let list =
-      projectFilter === ALL_SOURCES
-        ? plans
-        : projectFilter
-          ? plans.filter((p) => p.project === projectFilter)
-          : plans.filter((p) => p.project === "");
-    return filterPlans(list, filter);
-  }, [plans, filter, projectFilter]);
+  const filteredPlans = useMemo(
+    () => filterPlans(projectFiltered, filter),
+    [projectFiltered, filter]
+  );
 
   const totalPages = Math.max(1, Math.ceil(filteredPlans.length / PAGE_SIZE));
   const paginatedPlans = useMemo(() => {

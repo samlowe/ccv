@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
+import { useProjectFilter } from "../hooks/useProjectFilter";
 import { listCommands } from "../hooks/useTauri";
 import type { CommandEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
 import { FileActions } from "./FileActions";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
-import { ALL_SOURCES, SourceFilter } from "./SourceFilter";
+import { SourceFilter } from "./SourceFilter";
 
 interface Props {
   providerId: ProviderId;
@@ -156,20 +157,12 @@ export function CommandsTab({ providerId }: Props) {
     };
   }, [providerId]);
 
-  const projects = useMemo(
-    () => [...new Set(commands.map((c) => c.project).filter((p) => p !== ""))].sort(),
-    [commands]
-  );
+  const { projects, filtered: projectFiltered } = useProjectFilter(commands, projectFilter);
 
-  const filtered = useMemo(() => {
-    let list =
-      projectFilter === ALL_SOURCES
-        ? commands
-        : projectFilter
-          ? commands.filter((c) => c.project === projectFilter)
-          : commands.filter((c) => c.project === "");
-    return filterCommands(list, filter);
-  }, [commands, filter, projectFilter]);
+  const filtered = useMemo(
+    () => filterCommands(projectFiltered, filter),
+    [projectFiltered, filter]
+  );
 
   return (
     <div className="flex flex-col h-full">

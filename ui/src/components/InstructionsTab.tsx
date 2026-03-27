@@ -3,13 +3,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
+import { useProjectFilter } from "../hooks/useProjectFilter";
 import { listInstructions } from "../hooks/useTauri";
 import type { InstructionEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
 import { FileActions } from "./FileActions";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
-import { ALL_SOURCES, SourceFilter } from "./SourceFilter";
+import { SourceFilter } from "./SourceFilter";
 
 interface Props {
   providerId: ProviderId;
@@ -123,21 +124,12 @@ export function InstructionsTab({ providerId }: Props) {
     };
   }, [providerId]);
 
-  const projects = useMemo(
-    () => [...new Set(instructions.map((i) => i.project).filter((p) => p !== ""))].sort(),
-    [instructions]
-  );
+  const { projects, filtered: projectFiltered } = useProjectFilter(instructions, projectFilter);
 
   const filtered = useMemo(() => {
-    let list =
-      projectFilter === ALL_SOURCES
-        ? instructions
-        : projectFilter
-          ? instructions.filter((i) => i.project === projectFilter)
-          : instructions.filter((i) => i.project === "");
-    if (!filter.trim()) return list;
-    return list.filter((e) => matchesFilter(e, filter));
-  }, [instructions, filter, projectFilter]);
+    if (!filter.trim()) return projectFiltered;
+    return projectFiltered.filter((e) => matchesFilter(e, filter));
+  }, [projectFiltered, filter]);
 
   return (
     <div className="flex flex-col h-full">

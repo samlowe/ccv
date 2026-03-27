@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
+import { useProjectFilter } from "../hooks/useProjectFilter";
 import { listSkills } from "../hooks/useTauri";
 import type { ProviderId, SkillEntry } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
 import { FileActions } from "./FileActions";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
-import { ALL_SOURCES, SourceFilter } from "./SourceFilter";
+import { SourceFilter } from "./SourceFilter";
 
 interface Props {
   providerId: ProviderId;
@@ -154,20 +155,12 @@ export function SkillsTab({ providerId }: Props) {
     };
   }, [providerId]);
 
-  const projects = useMemo(
-    () => [...new Set(skills.map((s) => s.project).filter((p) => p !== ""))].sort(),
-    [skills]
-  );
+  const { projects, filtered: projectFiltered } = useProjectFilter(skills, projectFilter);
 
-  const filteredSkills = useMemo(() => {
-    let list =
-      projectFilter === ALL_SOURCES
-        ? skills
-        : projectFilter
-          ? skills.filter((s) => s.project === projectFilter)
-          : skills.filter((s) => s.project === "");
-    return filterSkills(list, filter);
-  }, [skills, filter, projectFilter]);
+  const filteredSkills = useMemo(
+    () => filterSkills(projectFiltered, filter),
+    [projectFiltered, filter]
+  );
 
   return (
     <div className="flex flex-col h-full">

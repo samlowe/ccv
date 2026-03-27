@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FileActions } from "./FileActions";
 
+import { useProjectFilter } from "../hooks/useProjectFilter";
 import { listConfigs, readConfig } from "../hooks/useTauri";
 import type { ConfigEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
-import { ALL_SOURCES, SourceFilter } from "./SourceFilter";
+import { SourceFilter } from "./SourceFilter";
 
 interface Props {
   providerId: ProviderId;
@@ -90,6 +91,7 @@ export function ConfigTab({ providerId }: Props) {
     setProjectFilter("");
     setLoading(true);
     setError(null);
+    const lang = detectLanguage(providerId);
 
     listConfigs(providerId)
       .then((entries) => {
@@ -98,14 +100,14 @@ export function ConfigTab({ providerId }: Props) {
           setSelected(entries[0]);
         } else {
           // Fallback to read_config for providers that don't implement list_configs
-          readConfig(providerId).then((content) => {
-            if (content && content !== "{}" && content.trim()) {
+          return readConfig(providerId).then((content) => {
+            if (content && content.trim() && content.trim() !== "{}") {
               const entry: ConfigEntry = {
                 name: providerId === "codex" ? "config.toml" : "settings.json",
                 path: "",
                 project: "",
                 content,
-                language,
+                language: lang,
               };
               setConfigs([entry]);
               setSelected(entry);
@@ -120,20 +122,9 @@ export function ConfigTab({ providerId }: Props) {
         setError(`Failed to load config: ${e}`);
       })
       .finally(() => setLoading(false));
-  }, [providerId, language]);
+  }, [providerId]);
 
-  const projects = useMemo(
-    () => [...new Set(configs.map((c) => c.project).filter((p) => p !== ""))].sort(),
-    [configs]
-  );
-
-  const filtered = useMemo(() => {
-    return projectFilter === ALL_SOURCES
-      ? configs
-      : projectFilter
-        ? configs.filter((c) => c.project === projectFilter)
-        : configs.filter((c) => c.project === "");
-  }, [configs, projectFilter]);
+  const { projects, filtered } = useProjectFilter(configs, projectFilter);
 
   if (loading) {
     return (
