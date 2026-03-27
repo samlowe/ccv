@@ -190,7 +190,7 @@ impl Provider for ClaudeProvider {
                 configs.push(ConfigEntry {
                     name: "settings.json".to_string(),
                     path: project_settings.to_string_lossy().to_string(),
-                    project: proj.label,
+                    project: proj.label.clone(),
                     content: fs::read_to_string(&project_settings)?,
                     language: "json".to_string(),
                 });
