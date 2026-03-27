@@ -4,11 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
+import { useProjectFilter } from "../hooks/useProjectFilter";
 import { listPlans } from "../hooks/useTauri";
 import type { PlanEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
+import { FileActions } from "./FileActions";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
+import { SourceFilter } from "./SourceFilter";
 
 const PAGE_SIZE = 50;
 
@@ -153,6 +156,7 @@ function PlanDetailPanel({ plan }: PlanDetailPanelProps) {
       <div className="px-4 py-2 border-b flex items-center gap-3 shrink-0 bg-card border-border">
         <span className="text-sm font-semibold text-foreground">{plan.name}</span>
         <span className="text-sm text-muted-foreground">{formatPlanDate(plan.modified)}</span>
+        <FileActions path={plan.path} />
       </div>
       <div className="flex-1 overflow-y-auto">
         <MarkdownViewer content={plan.content} />
@@ -165,6 +169,7 @@ export function PlansTab({ providerId }: Props) {
   const [plans, setPlans] = useState<PlanEntry[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<PlanEntry | null>(null);
   const [filter, setFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -173,6 +178,7 @@ export function PlansTab({ providerId }: Props) {
     if (!providerId) return;
     setSelectedPlan(null);
     setFilter("");
+    setProjectFilter("");
     setPage(0);
     let cancelled = false;
     Promise.resolve().then(() => {
@@ -198,7 +204,12 @@ export function PlansTab({ providerId }: Props) {
     };
   }, [providerId]);
 
-  const filteredPlans = useMemo(() => filterPlans(plans, filter), [plans, filter]);
+  const { projects, filtered: projectFiltered } = useProjectFilter(plans, projectFilter);
+
+  const filteredPlans = useMemo(
+    () => filterPlans(projectFiltered, filter),
+    [projectFiltered, filter]
+  );
 
   const totalPages = Math.max(1, Math.ceil(filteredPlans.length / PAGE_SIZE));
   const paginatedPlans = useMemo(() => {
@@ -224,6 +235,7 @@ export function PlansTab({ providerId }: Props) {
             placeholder="Filter plans..."
             resultCount={filteredPlans.length}
           />
+          <SourceFilter projects={projects} value={projectFilter} onChange={setProjectFilter} />
           <div className="flex-1 overflow-y-auto p-2 space-y-2">
             <PlansListBody
               loading={loading}

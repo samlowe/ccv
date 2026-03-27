@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
+import { useProjectFilter } from "../hooks/useProjectFilter";
 import { listCommands } from "../hooks/useTauri";
 import type { CommandEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
+import { FileActions } from "./FileActions";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
+import { SourceFilter } from "./SourceFilter";
 
 interface Props {
   providerId: ProviderId;
@@ -108,6 +111,7 @@ function CommandDetailPanel({ command }: { command: CommandEntry | null }) {
         <span className="text-sm font-mono truncate text-muted-foreground" title={command.path}>
           {command.path}
         </span>
+        <FileActions path={command.path} showOpen />
       </div>
       <div className="flex-1 overflow-y-auto">
         <MarkdownViewer content={command.content} />
@@ -120,6 +124,7 @@ export function CommandsTab({ providerId }: Props) {
   const [commands, setCommands] = useState<CommandEntry[]>([]);
   const [selectedCommand, setSelectedCommand] = useState<CommandEntry | null>(null);
   const [filter, setFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -127,6 +132,7 @@ export function CommandsTab({ providerId }: Props) {
     if (!providerId) return;
     setSelectedCommand(null);
     setFilter("");
+    setProjectFilter("");
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
@@ -151,7 +157,12 @@ export function CommandsTab({ providerId }: Props) {
     };
   }, [providerId]);
 
-  const filtered = useMemo(() => filterCommands(commands, filter), [commands, filter]);
+  const { projects, filtered: projectFiltered } = useProjectFilter(commands, projectFilter);
+
+  const filtered = useMemo(
+    () => filterCommands(projectFiltered, filter),
+    [projectFiltered, filter]
+  );
 
   return (
     <div className="flex flex-col h-full">
@@ -164,6 +175,7 @@ export function CommandsTab({ providerId }: Props) {
             placeholder="Filter commands..."
             resultCount={filtered.length}
           />
+          <SourceFilter projects={projects} value={projectFilter} onChange={setProjectFilter} />
           <div className="flex-1 overflow-y-auto p-2 space-y-2">
             <CommandListBody
               loading={loading}

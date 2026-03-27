@@ -47,6 +47,7 @@ export interface ToolUseInfo {
 export interface InstructionEntry {
   name: string;
   path: string;
+  project: string;
   content: string;
   scope: string;
   description: string | null;
@@ -56,6 +57,7 @@ export interface InstructionEntry {
 export interface SkillEntry {
   name: string;
   path: string;
+  project: string;
   description: string | null;
   content: string;
   frontmatter: Record<string, string>;
@@ -64,8 +66,17 @@ export interface SkillEntry {
 export interface PlanEntry {
   name: string;
   path: string;
+  project: string;
   content: string;
   modified: string | null;
+}
+
+export interface ConfigEntry {
+  name: string;
+  path: string;
+  project: string;
+  content: string;
+  language: string;
 }
 
 export interface HookConfig {
@@ -79,6 +90,7 @@ export interface HookConfig {
 export interface CommandEntry {
   name: string;
   path: string;
+  project: string;
   content: string;
   description: string | null;
 }

@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
+import { useProjectFilter } from "../hooks/useProjectFilter";
 import { listSkills } from "../hooks/useTauri";
 import type { ProviderId, SkillEntry } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
+import { FileActions } from "./FileActions";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
+import { SourceFilter } from "./SourceFilter";
 
 interface Props {
   providerId: ProviderId;
@@ -106,6 +109,7 @@ function SkillDetailPanel({ skill }: { skill: SkillEntry | null }) {
         <span className="text-sm font-mono truncate text-muted-foreground" title={skill.path}>
           {skill.path}
         </span>
+        <FileActions path={skill.path} showOpen />
       </div>
       <div className="flex-1 overflow-y-auto">
         <MarkdownViewer content={skill.content} frontmatter={skill.frontmatter} />
@@ -118,6 +122,7 @@ export function SkillsTab({ providerId }: Props) {
   const [skills, setSkills] = useState<SkillEntry[]>([]);
   const [selectedSkill, setSelectedSkill] = useState<SkillEntry | null>(null);
   const [filter, setFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -125,6 +130,7 @@ export function SkillsTab({ providerId }: Props) {
     if (!providerId) return;
     setSelectedSkill(null);
     setFilter("");
+    setProjectFilter("");
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
@@ -149,7 +155,12 @@ export function SkillsTab({ providerId }: Props) {
     };
   }, [providerId]);
 
-  const filteredSkills = useMemo(() => filterSkills(skills, filter), [skills, filter]);
+  const { projects, filtered: projectFiltered } = useProjectFilter(skills, projectFilter);
+
+  const filteredSkills = useMemo(
+    () => filterSkills(projectFiltered, filter),
+    [projectFiltered, filter]
+  );
 
   return (
     <div className="flex flex-col h-full">
@@ -162,6 +173,7 @@ export function SkillsTab({ providerId }: Props) {
             placeholder="Filter skills..."
             resultCount={filteredSkills.length}
           />
+          <SourceFilter projects={projects} value={projectFilter} onChange={setProjectFilter} />
           <div className="flex-1 overflow-y-auto p-2 space-y-2">
             <SkillsListBody
               loading={loading}

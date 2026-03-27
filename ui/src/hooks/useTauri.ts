@@ -11,6 +11,7 @@ import type {
   CommandEntry,
   RuleEntry,
   MemoryEntry,
+  ConfigEntry,
 } from "../types";
 
 export async function discoverProviders(): Promise<ProviderInfo[]> {
@@ -70,4 +71,8 @@ export async function listMemories(providerId: string): Promise<MemoryEntry[]> {
 
 export async function readConfig(providerId: string): Promise<string> {
   return invoke<string>("read_config", { providerId });
+}
+
+export async function listConfigs(providerId: string): Promise<ConfigEntry[]> {
+  return invoke<ConfigEntry[]>("list_configs", { providerId });
 }

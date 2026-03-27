@@ -64,6 +64,7 @@ pub struct ToolUseInfo {
 pub struct InstructionEntry {
     pub name: String,
     pub path: String,
+    pub project: String,
     pub content: String,
     pub scope: String,
     pub description: Option<String>,
@@ -74,6 +75,7 @@ pub struct InstructionEntry {
 pub struct SkillEntry {
     pub name: String,
     pub path: String,
+    pub project: String,
     pub description: Option<String>,
     pub content: String,
     pub frontmatter: HashMap<String, String>,
@@ -83,6 +85,7 @@ pub struct SkillEntry {
 pub struct PlanEntry {
     pub name: String,
     pub path: String,
+    pub project: String,
     pub content: String,
     pub modified: Option<String>,
 }
@@ -97,9 +100,19 @@ pub struct HookConfig {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ConfigEntry {
+    pub name: String,
+    pub path: String,
+    pub project: String,
+    pub content: String,
+    pub language: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct CommandEntry {
     pub name: String,
     pub path: String,
+    pub project: String,
     pub content: String,
     pub description: Option<String>,
 }
@@ -148,6 +161,9 @@ pub trait Provider: Send + Sync {
     fn list_instructions(&self) -> Result<Vec<InstructionEntry>, Box<dyn std::error::Error>>;
     fn read_config(&self) -> Result<String, Box<dyn std::error::Error>>;
 
+    fn list_configs(&self) -> Result<Vec<ConfigEntry>, Box<dyn std::error::Error>> {
+        Ok(vec![])
+    }
     fn list_skills(&self) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
         Ok(vec![])
     }
@@ -266,6 +282,7 @@ pub(crate) fn scan_skill_md_files(
             skills.push(SkillEntry {
                 name,
                 path: path.to_string_lossy().to_string(),
+                project: String::new(),
                 description,
                 content,
                 frontmatter,
@@ -322,6 +339,7 @@ pub(crate) fn parse_mcp_servers_json(
         skills.push(SkillEntry {
             name: name.clone(),
             path: source_path.to_string(),
+            project: String::new(),
             description,
             content: skill_content,
             frontmatter,
@@ -342,6 +360,118 @@ pub(crate) fn description_from_first_line(content: &str) -> Option<String> {
             l.to_string()
         }
     })
+}
+
+/// Decode an encoded project directory name back to an absolute filesystem path.
+///
+/// Claude and OpenCode encode project paths by replacing `/` with `-`, e.g.
+/// `/home/user/my-project` becomes `home-user-my-project`. This is ambiguous
+/// because literal hyphens in directory names are indistinguishable from path
+/// separators. We resolve the ambiguity by checking the filesystem: at each `-`,
+/// we try treating it as a path separator first, then as a literal hyphen.
+pub(crate) fn decode_project_dir_to_path(encoded: &str) -> PathBuf {
+    let naive = PathBuf::from(format!("/{}", encoded.replace('-', "/")));
+    if naive.exists() {
+        return naive;
+    }
+
+    // Try to resolve ambiguous hyphens by checking filesystem
+    let parts: Vec<&str> = encoded.split('-').collect();
+    if let Some(path) = resolve_path_segments(&parts, &PathBuf::from("/")) {
+        return path;
+    }
+
+    // Fallback to naive decode
+    naive
+}
+
+/// Recursively try to build a valid filesystem path from hyphen-separated segments.
+/// At each step, tries progressively longer hyphenated segments (greedy shortest-first
+/// for the path separator interpretation, then falling back to literal hyphens).
+fn resolve_path_segments(parts: &[&str], base: &Path) -> Option<PathBuf> {
+    if parts.is_empty() {
+        return if base.exists() {
+            Some(base.to_path_buf())
+        } else {
+            None
+        };
+    }
+
+    let mut segment = String::from(parts[0]);
+    for i in 0..parts.len() {
+        if i > 0 {
+            segment.push('-');
+            segment.push_str(parts[i]);
+        }
+        let candidate = base.join(&segment);
+        let remaining = &parts[i + 1..];
+
+        if remaining.is_empty() {
+            // Last segment — check if the full path exists
+            if candidate.exists() {
+                return Some(candidate);
+            }
+        } else if candidate.is_dir() {
+            // Not the last segment — recurse into this directory
+            if let Some(result) = resolve_path_segments(remaining, &candidate) {
+                return Some(result);
+            }
+        }
+    }
+
+    None
+}
+
+/// Discover known project root paths from providers that encode them (Claude, OpenCode).
+/// This allows providers that don't track project roots (Codex, Gemini) to find
+/// project-level config by checking these discovered roots.
+pub(crate) fn discover_known_project_roots() -> Vec<(String, PathBuf)> {
+    let mut roots = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+
+    let Some(home) = dirs::home_dir() else {
+        return roots;
+    };
+
+    // From Claude: ~/.claude/projects/<encoded-path>/
+    let claude_projects = home.join(".claude").join("projects");
+    if claude_projects.exists() {
+        if let Ok(entries) = std::fs::read_dir(&claude_projects) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                if entry.path().is_dir() {
+                    let encoded = entry.file_name().to_string_lossy().to_string();
+                    let root = decode_project_dir_to_path(&encoded);
+                    if seen.insert(root.clone()) {
+                        let label = root.to_string_lossy().to_string();
+                        roots.push((label, root));
+                    }
+                }
+            }
+        }
+    }
+
+    // From OpenCode: ~/.local/share/opencode/project/<encoded-path>/
+    let opencode_data = std::env::var("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| home.join(".local/share"))
+        .join("opencode")
+        .join("project");
+    if opencode_data.exists() {
+        if let Ok(entries) = std::fs::read_dir(&opencode_data) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                if entry.path().is_dir() {
+                    let encoded = entry.file_name().to_string_lossy().to_string();
+                    let root = decode_project_dir_to_path(&encoded);
+                    if seen.insert(root.clone()) {
+                        let label = root.to_string_lossy().to_string();
+                        roots.push((label, root));
+                    }
+                }
+            }
+        }
+    }
+
+    roots
 }
 
 // --- Provider resolution ---

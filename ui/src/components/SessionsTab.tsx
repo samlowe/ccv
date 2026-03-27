@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { listSessions, loadSession, searchSessions } from "../hooks/useTauri";
 import type { ContentSearchResult, ProviderId, SessionEntry, SessionMessage } from "../types";
 import { ChatView } from "./ChatView";
+import { FileActions } from "./FileActions";
 import { ErrorBanner } from "./ErrorBanner";
 import { getMessageDisplayType, MessageTypeFilter } from "./MessageTypeFilter";
 import { ProjectFilter } from "./ProjectFilter";
@@ -223,6 +224,7 @@ function MainContent({
         <span className="text-sm font-mono">{selectedSession.id}</span>
         <span className="text-sm">{selectedSession.project}</span>
         <span className="text-sm">{formatSessionDate(selectedSession.timestamp)}</span>
+        <FileActions path={selectedSession.path} />
       </div>
       <MessageTypeFilter
         messages={messages}
