@@ -6,6 +6,7 @@ import { listCommands } from "../hooks/useTauri";
 import type { CommandEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
 import { MarkdownViewer } from "./MarkdownViewer";
+import { ProjectFilter } from "./ProjectFilter";
 import { SearchFilter } from "./SearchFilter";
 
 interface Props {
@@ -120,6 +121,7 @@ export function CommandsTab({ providerId }: Props) {
   const [commands, setCommands] = useState<CommandEntry[]>([]);
   const [selectedCommand, setSelectedCommand] = useState<CommandEntry | null>(null);
   const [filter, setFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -127,6 +129,7 @@ export function CommandsTab({ providerId }: Props) {
     if (!providerId) return;
     setSelectedCommand(null);
     setFilter("");
+    setProjectFilter("");
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
@@ -151,7 +154,18 @@ export function CommandsTab({ providerId }: Props) {
     };
   }, [providerId]);
 
-  const filtered = useMemo(() => filterCommands(commands, filter), [commands, filter]);
+  const projects = useMemo(
+    () => [...new Set(commands.map((c) => c.project).filter((p) => p !== ""))].sort(),
+    [commands]
+  );
+
+  const filtered = useMemo(() => {
+    let list = commands;
+    if (projectFilter) {
+      list = list.filter((c) => c.project === projectFilter);
+    }
+    return filterCommands(list, filter);
+  }, [commands, filter, projectFilter]);
 
   return (
     <div className="flex flex-col h-full">
@@ -164,6 +178,7 @@ export function CommandsTab({ providerId }: Props) {
             placeholder="Filter commands..."
             resultCount={filtered.length}
           />
+          <ProjectFilter projects={projects} value={projectFilter} onChange={setProjectFilter} />
           <div className="flex-1 overflow-y-auto p-2 space-y-2">
             <CommandListBody
               loading={loading}

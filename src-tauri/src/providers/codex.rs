@@ -292,6 +292,7 @@ fn codex_mcp_to_skill_entry(
     SkillEntry {
         name: name.to_string(),
         path: config_path.to_string_lossy().to_string(),
+        project: String::new(),
         description,
         content: skill_content,
         frontmatter,

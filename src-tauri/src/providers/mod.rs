@@ -74,6 +74,7 @@ pub struct InstructionEntry {
 pub struct SkillEntry {
     pub name: String,
     pub path: String,
+    pub project: String,
     pub description: Option<String>,
     pub content: String,
     pub frontmatter: HashMap<String, String>,
@@ -100,6 +101,7 @@ pub struct HookConfig {
 pub struct CommandEntry {
     pub name: String,
     pub path: String,
+    pub project: String,
     pub content: String,
     pub description: Option<String>,
 }
@@ -266,6 +268,7 @@ pub(crate) fn scan_skill_md_files(
             skills.push(SkillEntry {
                 name,
                 path: path.to_string_lossy().to_string(),
+                project: String::new(),
                 description,
                 content,
                 frontmatter,
@@ -322,6 +325,7 @@ pub(crate) fn parse_mcp_servers_json(
         skills.push(SkillEntry {
             name: name.clone(),
             path: source_path.to_string(),
+            project: String::new(),
             description,
             content: skill_content,
             frontmatter,

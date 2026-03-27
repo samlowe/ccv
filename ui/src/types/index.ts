@@ -56,6 +56,7 @@ export interface InstructionEntry {
 export interface SkillEntry {
   name: string;
   path: string;
+  project: string;
   description: string | null;
   content: string;
   frontmatter: Record<string, string>;
@@ -79,6 +80,7 @@ export interface HookConfig {
 export interface CommandEntry {
   name: string;
   path: string;
+  project: string;
   content: string;
   description: string | null;
 }

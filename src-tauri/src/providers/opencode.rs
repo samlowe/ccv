@@ -382,6 +382,7 @@ impl Provider for OpenCodeProvider {
             commands.push(CommandEntry {
                 name,
                 path: cmd_path.to_string_lossy().to_string(),
+                project: String::new(),
                 description: description_from_first_line(&content),
                 content,
             });
