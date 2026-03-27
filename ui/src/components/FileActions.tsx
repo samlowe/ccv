@@ -1,5 +1,6 @@
 import { FileText, FolderOpen } from "lucide-react";
-import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { invoke } from "@tauri-apps/api/core";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
 import { Button } from "@/components/ui/button";
 
@@ -21,7 +22,7 @@ export function FileActions({ path, showOpen }: FileActionsProps) {
           size="icon"
           className="h-6 w-6"
           title="Open in editor"
-          onClick={() => openPath(path)}
+          onClick={() => invoke("open_path", { path })}
         >
           <FileText className="h-3.5 w-3.5" />
         </Button>

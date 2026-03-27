@@ -430,6 +430,7 @@ dependencies = [
  "chrono",
  "dirs",
  "glob",
+ "open",
  "rayon",
  "rusqlite",
  "serde",

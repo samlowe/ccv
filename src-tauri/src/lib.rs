@@ -130,6 +130,11 @@ async fn list_configs(provider_id: String) -> Result<Vec<providers::ConfigEntry>
 }
 
 #[tauri::command]
+fn open_path(path: String) -> Result<(), String> {
+    open::that(&path).map_err(|e| format!("Failed to open {}: {}", path, e))
+}
+
+#[tauri::command]
 fn read_file_content(path: String) -> Result<String, String> {
     std::fs::read_to_string(&path).map_err(|e| format!("Failed to read {}: {}", path, e))
 }
@@ -161,6 +166,7 @@ pub fn run() {
             load_session,
             list_instructions,
             list_skills,
+            open_path,
             read_file_content,
             list_plans,
             list_hooks,
