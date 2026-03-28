@@ -1,4 +1,5 @@
 import { FileText, FolderOpen } from "lucide-react";
+import { useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
@@ -12,7 +13,26 @@ interface FileActionsProps {
 }
 
 export function FileActions({ path, showOpen }: FileActionsProps) {
+  const [openPressed, setOpenPressed] = useState(false);
+  const [folderPressed, setFolderPressed] = useState(false);
+  const openTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const folderTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+
   if (!path) return null;
+
+  function handleOpenClick() {
+    invoke("open_path", { path });
+    clearTimeout(openTimerRef.current);
+    setOpenPressed(true);
+    openTimerRef.current = setTimeout(() => setOpenPressed(false), 1000);
+  }
+
+  function handleFolderClick() {
+    revealItemInDir(path);
+    clearTimeout(folderTimerRef.current);
+    setFolderPressed(true);
+    folderTimerRef.current = setTimeout(() => setFolderPressed(false), 1000);
+  }
 
   return (
     <div className="flex gap-1 ml-auto shrink-0">
@@ -22,9 +42,9 @@ export function FileActions({ path, showOpen }: FileActionsProps) {
           size="icon"
           className="h-6 w-6"
           title="Open in editor"
-          onClick={() => invoke("open_path", { path })}
+          onClick={handleOpenClick}
         >
-          <FileText className="h-3.5 w-3.5" />
+          <FileText className={`h-3.5 w-3.5 ${openPressed ? "opacity-40" : ""}`} />
         </Button>
       )}
       <Button
@@ -32,9 +52,9 @@ export function FileActions({ path, showOpen }: FileActionsProps) {
         size="icon"
         className="h-6 w-6"
         title="Open containing folder"
-        onClick={() => revealItemInDir(path)}
+        onClick={handleFolderClick}
       >
-        <FolderOpen className="h-3.5 w-3.5" />
+        <FolderOpen className={`h-3.5 w-3.5 ${folderPressed ? "opacity-40" : ""}`} />
       </Button>
     </div>
   );

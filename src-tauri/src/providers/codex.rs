@@ -84,11 +84,9 @@ impl Provider for CodexProvider {
                 continue;
             }
 
-            let session_id = file_path
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_string();
+            let session_id = extract_codex_session_id(
+                &file_path.file_stem().unwrap_or_default().to_string_lossy(),
+            );
 
             // Codex sessions are organized by date (YYYY/MM/DD), not by project.
             // Leave project empty since there's no project association.
@@ -246,6 +244,20 @@ impl Provider for CodexProvider {
 }
 
 // --- Codex-specific helpers ---
+
+/// Extract the UUID session ID from a Codex filename stem.
+///
+/// Codex filenames look like `rollout-2026-03-27T13-41-30-<uuid>`.
+/// This strips the `rollout-` prefix and the `YYYY-MM-DDTHH-MM-SS-` datetime
+/// portion (20 chars) to return just the UUID. Falls back to the full stem
+/// if the filename doesn't match the expected pattern.
+fn extract_codex_session_id(filename_stem: &str) -> String {
+    filename_stem
+        .strip_prefix("rollout-")
+        .and_then(|s| s.get(20..)) // skip "YYYY-MM-DDTHH-MM-SS-"
+        .unwrap_or(filename_stem)
+        .to_string()
+}
 
 /// Convert a TOML MCP server config to a SkillEntry.
 /// Codex uses TOML (not JSON) and has an `enabled` field.

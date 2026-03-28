@@ -1,5 +1,14 @@
-import { ChevronLeft, ChevronRight, Copy, Loader2, Search, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Loader2,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -46,15 +55,38 @@ interface SessionCardProps {
   isSelected: boolean;
   onSelect: (session: SessionEntry) => void;
   onCopyId: (id: string) => void;
+  onReload: (session: SessionEntry) => void;
   matchInfo?: ContentSearchResult;
 }
 
-function SessionCard({ session, isSelected, onSelect, onCopyId, matchInfo }: SessionCardProps) {
+function SessionCard({
+  session,
+  isSelected,
+  onSelect,
+  onCopyId,
+  onReload,
+  matchInfo,
+}: SessionCardProps) {
   const cardClassName = isSelected ? "bg-accent border-primary" : "hover:bg-accent/50";
+  const [copied, setCopied] = useState(false);
+  const [spinning, setSpinning] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const spinTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   function handleCopyClick(e: React.MouseEvent) {
     e.stopPropagation();
     onCopyId(session.id);
+    clearTimeout(copyTimerRef.current);
+    setCopied(true);
+    copyTimerRef.current = setTimeout(() => setCopied(false), 1000);
+  }
+
+  function handleReloadClick(e: React.MouseEvent) {
+    e.stopPropagation();
+    onReload(session);
+    clearTimeout(spinTimerRef.current);
+    setSpinning(true);
+    spinTimerRef.current = setTimeout(() => setSpinning(false), 1000);
   }
 
   return (
@@ -71,15 +103,26 @@ function SessionCard({ session, isSelected, onSelect, onCopyId, matchInfo }: Ses
           >
             {session.id}
           </CardTitle>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleCopyClick}
-            className="p-1 hover:cursor-pointer hover:border"
-            title="Copy session ID"
-          >
-            <Copy className="h-2 w-2" />
-          </Button>
+          <div className="flex items-center border rounded-md">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleCopyClick}
+              className="p-1 hover:cursor-pointer rounded-r-none"
+              title="Copy session ID"
+            >
+              {copied ? <Check className="h-2 w-2 text-green-500" /> : <Copy className="h-2 w-2" />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleReloadClick}
+              className="p-1 hover:cursor-pointer rounded-l-none border-l"
+              title="Reload session from disk"
+            >
+              <RefreshCw className={`h-2 w-2 ${spinning ? "animate-spin" : ""}`} />
+            </Button>
+          </div>
         </div>
         <CardDescription className="truncate text-xs">{session.project}</CardDescription>
       </CardHeader>
@@ -145,6 +188,7 @@ interface SessionListBodyProps {
   selectedSession: SessionEntry | null;
   onSelectSession: (session: SessionEntry) => void;
   onCopyId: (id: string) => void;
+  onReload: (session: SessionEntry) => void;
   searchMatchMap: Map<string, ContentSearchResult> | null;
 }
 
@@ -155,6 +199,7 @@ function SessionListBody({
   selectedSession,
   onSelectSession,
   onCopyId,
+  onReload,
   searchMatchMap,
 }: SessionListBodyProps) {
   if (loading) {
@@ -179,6 +224,7 @@ function SessionListBody({
           isSelected={selectedSession?.id === session.id}
           onSelect={onSelectSession}
           onCopyId={onCopyId}
+          onReload={onReload}
           matchInfo={searchMatchMap?.get(session.id)}
         />
       ))}
@@ -418,6 +464,21 @@ export function SessionsTab({ providerId, hasSessionSearch }: Props) {
     navigator.clipboard.writeText(id);
   }
 
+  async function handleReloadSession(session: SessionEntry) {
+    setSelectedSession(session);
+    setLoadingMessages(true);
+    setMessageError(null);
+    try {
+      const msgs = await loadSession(providerId, session.path);
+      setMessages(msgs);
+    } catch (e) {
+      setMessages([]);
+      setMessageError(`Failed to reload session: ${e}`);
+    } finally {
+      setLoadingMessages(false);
+    }
+  }
+
   const filteredByType = useMemo(() => {
     if (messageTypeFilter.size === 0) return messages;
     return messages.filter((msg) => messageTypeFilter.has(getMessageDisplayType(msg)));
@@ -482,6 +543,7 @@ export function SessionsTab({ providerId, hasSessionSearch }: Props) {
               selectedSession={selectedSession}
               onSelectSession={handleSelectSession}
               onCopyId={handleCopyId}
+              onReload={handleReloadSession}
               searchMatchMap={searchMatchMap}
             />
           </div>
