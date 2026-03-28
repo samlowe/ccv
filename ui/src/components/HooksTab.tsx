@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { listHooks, readFileContent } from "../hooks/useTauri";
 import type { HookConfig, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
+import { FileActions } from "./FileActions";
 import { SearchFilter } from "./SearchFilter";
 
 interface Props {
@@ -165,6 +166,7 @@ function HookDetailPanel({ hook, scriptContent }: HookDetailPanelProps) {
         <div className="flex items-center gap-3">
           <span className="text-sm font-semibold text-foreground">{hook.event}</span>
           <Badge variant="secondary">{hook.hook_type}</Badge>
+          <FileActions path={hook.source} />
         </div>
         <div className="text-sm font-mono mt-1 text-muted-foreground">{hook.command}</div>
         {hook.matcher && (

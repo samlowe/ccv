@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/nicegui/nicegui/main/tauri-conf-schema.json",
   "productName": "ccv",
   "mainBinaryName": "ccv",
-  "version": "0.2.24",
+  "version": "0.2.27",
   "identifier": "com.ccv.viewer",
   "build": {
     "frontendDist": "../ui/dist",

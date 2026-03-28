@@ -20,6 +20,37 @@ impl CursorProvider {
     fn cursor_home_dir(&self) -> Option<PathBuf> {
         dirs::home_dir().map(|h| h.join(".cursor"))
     }
+
+    /// Discover project root paths from workspace storage metadata.
+    fn discover_project_roots(&self) -> Vec<(String, PathBuf)> {
+        let mut projects = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+
+        // From workspaceStorage: each workspace has a workspace.json with folder path
+        let ws_dir = self.workspace_storage_dir();
+        if ws_dir.exists() {
+            if let Ok(entries) = fs::read_dir(&ws_dir) {
+                for entry in entries.filter_map(|e| e.ok()) {
+                    let workspace_path = entry.path();
+                    if !workspace_path.is_dir() {
+                        continue;
+                    }
+                    if let Some(root) = read_workspace_folder_path(&workspace_path) {
+                        if root.join(".cursor").exists() && seen.insert(root.clone()) {
+                            let name = root
+                                .file_name()
+                                .and_then(|f| f.to_str())
+                                .unwrap_or("unknown")
+                                .to_string();
+                            projects.push((name, root));
+                        }
+                    }
+                }
+            }
+        }
+
+        projects
+    }
 }
 
 impl Provider for CursorProvider {
@@ -36,10 +67,15 @@ impl Provider for CursorProvider {
             .as_ref()
             .is_some_and(|h| h.join("projects").exists());
 
-        // Check for commands in ~/.cursor/commands/
-        let has_commands = cursor_home
+        // Check for commands in ~/.cursor/commands/ or project-level .cursor/commands/
+        let has_home_commands = cursor_home
             .as_ref()
             .is_some_and(|h| h.join("commands").exists());
+        let has_project_commands = self
+            .discover_project_roots()
+            .iter()
+            .any(|(_, root)| root.join(".cursor").join("commands").exists());
+        let has_commands = has_home_commands || has_project_commands;
 
         // Check for plans in ~/.cursor/plans/
         let has_plans = cursor_home
@@ -59,6 +95,7 @@ impl Provider for CursorProvider {
                 has_hooks: false,
                 has_commands,
                 has_rules: false,
+                has_memories: false,
                 has_session_search: false,
             },
         }
@@ -123,6 +160,7 @@ impl Provider for CursorProvider {
                     instructions.push(InstructionEntry {
                         name,
                         path: path.to_string_lossy().to_string(),
+                        project: String::new(),
                         content,
                         scope: "global".to_string(),
                         description,
@@ -151,37 +189,13 @@ impl Provider for CursorProvider {
         // Cursor stores custom AI slash commands in ~/.cursor/commands/ as .md files
         if let Some(cursor_home) = self.cursor_home_dir() {
             let commands_dir = cursor_home.join("commands");
-            if commands_dir.exists() {
-                for entry in WalkDir::new(&commands_dir)
-                    .min_depth(1)
-                    .into_iter()
-                    .filter_map(|e| e.ok())
-                {
-                    let path = entry.path();
-                    if !path.is_file() {
-                        continue;
-                    }
+            collect_cursor_commands(&commands_dir, "", &mut commands);
+        }
 
-                    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-                    if ext != "md" && ext != "mdc" {
-                        continue;
-                    }
-
-                    let content = fs::read_to_string(path).unwrap_or_default();
-                    let name = path
-                        .file_stem()
-                        .and_then(|f| f.to_str())
-                        .unwrap_or("unknown")
-                        .to_string();
-
-                    commands.push(CommandEntry {
-                        name,
-                        path: path.to_string_lossy().to_string(),
-                        description: description_from_first_line(&content),
-                        content,
-                    });
-                }
-            }
+        // Scan project directories for project-level commands
+        for (project_name, project_root) in self.discover_project_roots() {
+            let project_commands_dir = project_root.join(".cursor").join("commands");
+            collect_cursor_commands(&project_commands_dir, &project_name, &mut commands);
         }
 
         commands.sort_by(|a, b| a.name.cmp(&b.name));
@@ -229,6 +243,7 @@ impl Provider for CursorProvider {
                     plans.push(PlanEntry {
                         name,
                         path: path.to_string_lossy().to_string(),
+                        project: String::new(),
                         content,
                         modified,
                     });
@@ -239,6 +254,69 @@ impl Provider for CursorProvider {
         plans.sort_by(|a, b| b.modified.cmp(&a.modified));
         Ok(plans)
     }
+}
+
+/// Collect commands from a cursor commands directory into the provided vec.
+fn collect_cursor_commands(commands_dir: &Path, project: &str, commands: &mut Vec<CommandEntry>) {
+    if !commands_dir.exists() {
+        return;
+    }
+    for entry in WalkDir::new(commands_dir)
+        .min_depth(1)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+        if ext != "md" && ext != "mdc" {
+            continue;
+        }
+        let content = fs::read_to_string(path).unwrap_or_default();
+        let name = path
+            .file_stem()
+            .and_then(|f| f.to_str())
+            .unwrap_or("unknown")
+            .to_string();
+        commands.push(CommandEntry {
+            name,
+            path: path.to_string_lossy().to_string(),
+            project: project.to_string(),
+            description: description_from_first_line(&content),
+            content,
+        });
+    }
+}
+
+/// Read the project folder path from a workspace.json file.
+fn read_workspace_folder_path(workspace_path: &Path) -> Option<PathBuf> {
+    let content = fs::read_to_string(workspace_path.join("workspace.json")).ok()?;
+    let parsed: serde_json::Value = serde_json::from_str(&content).ok()?;
+    let folder = parsed.get("folder")?.as_str()?;
+    let stripped = folder.strip_prefix("file://").unwrap_or(folder);
+    let decoded = percent_decode(stripped);
+    Some(PathBuf::from(decoded))
+}
+
+/// Decode percent-encoded characters in a URI path (e.g. `%20` → ` `, `%23` → `#`).
+fn percent_decode(input: &str) -> String {
+    let mut result = Vec::with_capacity(input.len());
+    let bytes = input.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(byte) = u8::from_str_radix(&input[i + 1..i + 3], 16) {
+                result.push(byte);
+                i += 3;
+                continue;
+            }
+        }
+        result.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(result).unwrap_or_else(|_| input.to_string())
 }
 
 // --- Cursor-specific helpers ---
@@ -401,11 +479,12 @@ fn read_workspace_project_name(workspace_path: &Path) -> String {
 
     match folder {
         Some(f) => {
-            let path = f.strip_prefix("file://").unwrap_or(f);
-            Path::new(path)
+            let stripped = f.strip_prefix("file://").unwrap_or(f);
+            let path = percent_decode(stripped);
+            Path::new(&path)
                 .file_name()
                 .and_then(|f| f.to_str())
-                .unwrap_or(path)
+                .unwrap_or(&path)
                 .to_string()
         }
         None => fallback(),

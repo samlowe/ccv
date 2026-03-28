@@ -6,10 +6,13 @@ import type {
   InstructionEntry,
   ContentSearchResult,
   SkillEntry,
+  SkillFileEntry,
   PlanEntry,
   HookConfig,
   CommandEntry,
   RuleEntry,
+  MemoryEntry,
+  ConfigEntry,
 } from "../types";
 
 export async function discoverProviders(): Promise<ProviderInfo[]> {
@@ -43,6 +46,10 @@ export async function listSkills(providerId: string): Promise<SkillEntry[]> {
   return invoke<SkillEntry[]>("list_skills", { providerId });
 }
 
+export async function listSkillFiles(skillPath: string): Promise<SkillFileEntry[]> {
+  return invoke<SkillFileEntry[]>("list_skill_files", { skillPath });
+}
+
 export async function readFileContent(path: string): Promise<string> {
   return invoke<string>("read_file_content", { path });
 }
@@ -63,6 +70,14 @@ export async function listRules(providerId: string): Promise<RuleEntry[]> {
   return invoke<RuleEntry[]>("list_rules", { providerId });
 }
 
+export async function listMemories(providerId: string): Promise<MemoryEntry[]> {
+  return invoke<MemoryEntry[]>("list_memories", { providerId });
+}
+
 export async function readConfig(providerId: string): Promise<string> {
   return invoke<string>("read_config", { providerId });
+}
+
+export async function listConfigs(providerId: string): Promise<ConfigEntry[]> {
+  return invoke<ConfigEntry[]>("list_configs", { providerId });
 }

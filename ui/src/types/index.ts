@@ -16,6 +16,7 @@ export interface ProviderCapabilities {
   has_hooks: boolean;
   has_commands: boolean;
   has_rules: boolean;
+  has_memories: boolean;
   has_session_search: boolean;
 }
 
@@ -46,6 +47,7 @@ export interface ToolUseInfo {
 export interface InstructionEntry {
   name: string;
   path: string;
+  project: string;
   content: string;
   scope: string;
   description: string | null;
@@ -55,16 +57,33 @@ export interface InstructionEntry {
 export interface SkillEntry {
   name: string;
   path: string;
+  project: string;
   description: string | null;
   content: string;
   frontmatter: Record<string, string>;
 }
 
-export interface PlanEntry {
+export interface SkillFileEntry {
   name: string;
   path: string;
   content: string;
+  is_main: boolean;
+}
+
+export interface PlanEntry {
+  name: string;
+  path: string;
+  project: string;
+  content: string;
   modified: string | null;
+}
+
+export interface ConfigEntry {
+  name: string;
+  path: string;
+  project: string;
+  content: string;
+  language: string;
 }
 
 export interface HookConfig {
@@ -78,6 +97,7 @@ export interface HookConfig {
 export interface CommandEntry {
   name: string;
   path: string;
+  project: string;
   content: string;
   description: string | null;
 }
@@ -87,6 +107,16 @@ export interface RuleEntry {
   path: string;
   content: string;
   description: string | null;
+}
+
+export interface MemoryEntry {
+  name: string;
+  path: string;
+  project: string;
+  content: string;
+  modified: string | null;
+  description: string | null;
+  frontmatter: Record<string, string>;
 }
 
 export interface ContentSearchResult {
@@ -103,6 +133,7 @@ export type TabType =
   | "hooks"
   | "commands"
   | "rules"
+  | "memories"
   | "config";
 
 export type ThemeName =

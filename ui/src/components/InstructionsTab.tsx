@@ -3,11 +3,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
+import { useProjectFilter } from "../hooks/useProjectFilter";
 import { listInstructions } from "../hooks/useTauri";
 import type { InstructionEntry, ProviderId } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
+import { FileActions } from "./FileActions";
 import { MarkdownViewer } from "./MarkdownViewer";
 import { SearchFilter } from "./SearchFilter";
+import { SourceFilter } from "./SourceFilter";
 
 interface Props {
   providerId: ProviderId;
@@ -75,6 +78,7 @@ function InstructionDetailPanel({ entry }: { entry: InstructionEntry | null }) {
         <span className="text-sm font-mono truncate text-muted-foreground" title={entry.path}>
           {entry.path}
         </span>
+        <FileActions path={entry.path} />
       </div>
       <div className="flex-1 overflow-y-auto">
         <MarkdownViewer content={entry.content} frontmatter={entry.frontmatter} />
@@ -87,6 +91,7 @@ export function InstructionsTab({ providerId }: Props) {
   const [instructions, setInstructions] = useState<InstructionEntry[]>([]);
   const [selected, setSelected] = useState<InstructionEntry | null>(null);
   const [filter, setFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -94,6 +99,7 @@ export function InstructionsTab({ providerId }: Props) {
     if (!providerId) return;
     setSelected(null);
     setFilter("");
+    setProjectFilter("");
     let cancelled = false;
     Promise.resolve().then(() => {
       if (!cancelled) setLoading(true);
@@ -118,10 +124,12 @@ export function InstructionsTab({ providerId }: Props) {
     };
   }, [providerId]);
 
+  const { projects, filtered: projectFiltered } = useProjectFilter(instructions, projectFilter);
+
   const filtered = useMemo(() => {
-    if (!filter.trim()) return instructions;
-    return instructions.filter((e) => matchesFilter(e, filter));
-  }, [instructions, filter]);
+    if (!filter.trim()) return projectFiltered;
+    return projectFiltered.filter((e) => matchesFilter(e, filter));
+  }, [projectFiltered, filter]);
 
   return (
     <div className="flex flex-col h-full">
@@ -134,6 +142,7 @@ export function InstructionsTab({ providerId }: Props) {
             placeholder="Filter instructions..."
             resultCount={filtered.length}
           />
+          <SourceFilter projects={projects} value={projectFilter} onChange={setProjectFilter} />
           <div className="flex-1 overflow-y-auto p-2 space-y-2">
             {loading ? (
               <div className="p-4 text-sm text-center text-muted-foreground">

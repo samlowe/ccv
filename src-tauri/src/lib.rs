@@ -1,8 +1,8 @@
 mod providers;
 
 use providers::{
-    CommandEntry, ContentSearchResult, HookConfig, InstructionEntry, PlanEntry, ProviderInfo,
-    RuleEntry, SessionEntry, SessionMessage, SkillEntry,
+    CommandEntry, ContentSearchResult, HookConfig, InstructionEntry, MemoryEntry, PlanEntry,
+    ProviderInfo, RuleEntry, SessionEntry, SessionMessage, SkillEntry, SkillFileEntry,
 };
 use tauri::async_runtime;
 
@@ -90,6 +90,16 @@ async fn list_commands(provider_id: String) -> Result<Vec<CommandEntry>, String>
 }
 
 #[tauri::command]
+async fn list_memories(provider_id: String) -> Result<Vec<MemoryEntry>, String> {
+    async_runtime::spawn_blocking(move || {
+        let provider = providers::get_provider(&provider_id)?;
+        provider.list_memories().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn list_rules(provider_id: String) -> Result<Vec<RuleEntry>, String> {
     async_runtime::spawn_blocking(move || {
         let provider = providers::get_provider(&provider_id)?;
@@ -107,6 +117,26 @@ async fn read_config(provider_id: String) -> Result<String, String> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn list_configs(provider_id: String) -> Result<Vec<providers::ConfigEntry>, String> {
+    async_runtime::spawn_blocking(move || {
+        let provider = providers::get_provider(&provider_id)?;
+        provider.list_configs().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn list_skill_files(skill_path: String) -> Result<Vec<SkillFileEntry>, String> {
+    providers::list_skill_files(&skill_path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_path(path: String) -> Result<(), String> {
+    open::that(&path).map_err(|e| format!("Failed to open {}: {}", path, e))
 }
 
 #[tauri::command]
@@ -132,6 +162,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
             discover_providers,
@@ -140,12 +171,16 @@ pub fn run() {
             load_session,
             list_instructions,
             list_skills,
+            list_skill_files,
+            open_path,
             read_file_content,
             list_plans,
             list_hooks,
             list_commands,
             list_rules,
+            list_memories,
             read_config,
+            list_configs,
             search_sessions,
         ])
         .run(tauri::generate_context!())

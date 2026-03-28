@@ -29,6 +29,7 @@ pub struct ProviderCapabilities {
     pub has_hooks: bool,
     pub has_commands: bool,
     pub has_rules: bool,
+    pub has_memories: bool,
     pub has_session_search: bool,
 }
 
@@ -63,6 +64,7 @@ pub struct ToolUseInfo {
 pub struct InstructionEntry {
     pub name: String,
     pub path: String,
+    pub project: String,
     pub content: String,
     pub scope: String,
     pub description: Option<String>,
@@ -73,6 +75,7 @@ pub struct InstructionEntry {
 pub struct SkillEntry {
     pub name: String,
     pub path: String,
+    pub project: String,
     pub description: Option<String>,
     pub content: String,
     pub frontmatter: HashMap<String, String>,
@@ -82,6 +85,7 @@ pub struct SkillEntry {
 pub struct PlanEntry {
     pub name: String,
     pub path: String,
+    pub project: String,
     pub content: String,
     pub modified: Option<String>,
 }
@@ -96,9 +100,19 @@ pub struct HookConfig {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ConfigEntry {
+    pub name: String,
+    pub path: String,
+    pub project: String,
+    pub content: String,
+    pub language: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct CommandEntry {
     pub name: String,
     pub path: String,
+    pub project: String,
     pub content: String,
     pub description: Option<String>,
 }
@@ -109,6 +123,25 @@ pub struct RuleEntry {
     pub path: String,
     pub content: String,
     pub description: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct MemoryEntry {
+    pub name: String,
+    pub path: String,
+    pub project: String,
+    pub content: String,
+    pub modified: Option<String>,
+    pub description: Option<String>,
+    pub frontmatter: HashMap<String, String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SkillFileEntry {
+    pub name: String,
+    pub path: String,
+    pub content: String,
+    pub is_main: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -136,6 +169,9 @@ pub trait Provider: Send + Sync {
     fn list_instructions(&self) -> Result<Vec<InstructionEntry>, Box<dyn std::error::Error>>;
     fn read_config(&self) -> Result<String, Box<dyn std::error::Error>>;
 
+    fn list_configs(&self) -> Result<Vec<ConfigEntry>, Box<dyn std::error::Error>> {
+        Ok(vec![])
+    }
     fn list_skills(&self) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
         Ok(vec![])
     }
@@ -149,6 +185,9 @@ pub trait Provider: Send + Sync {
         Ok(vec![])
     }
     fn list_rules(&self) -> Result<Vec<RuleEntry>, Box<dyn std::error::Error>> {
+        Ok(vec![])
+    }
+    fn list_memories(&self) -> Result<Vec<MemoryEntry>, Box<dyn std::error::Error>> {
         Ok(vec![])
     }
     fn search_sessions(
@@ -251,6 +290,7 @@ pub(crate) fn scan_skill_md_files(
             skills.push(SkillEntry {
                 name,
                 path: path.to_string_lossy().to_string(),
+                project: String::new(),
                 description,
                 content,
                 frontmatter,
@@ -259,6 +299,62 @@ pub(crate) fn scan_skill_md_files(
     }
 
     Ok(skills)
+}
+
+/// List all files in a skill's folder (recursively) given the path to the main SKILL.md file.
+/// File names use paths relative to the skill root, e.g. `subfolder/script.sh`.
+pub fn list_skill_files(
+    skill_path: &str,
+) -> Result<Vec<SkillFileEntry>, Box<dyn std::error::Error>> {
+    let path = Path::new(skill_path);
+    let dir = path.parent().ok_or("Cannot determine skill directory")?;
+
+    if !dir.exists() {
+        return Ok(vec![]);
+    }
+
+    let mut files = Vec::new();
+    for entry in WalkDir::new(dir)
+        .min_depth(1)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
+        let entry_path = entry.path();
+        if !entry_path.is_file() {
+            continue;
+        }
+        let rel = entry_path
+            .strip_prefix(dir)
+            .unwrap_or(entry_path)
+            .to_string_lossy()
+            .to_string();
+        let content = std::fs::read_to_string(entry_path).unwrap_or_else(|_| {
+            format!(
+                "(binary file \u{2014} {} bytes)",
+                entry_path.metadata().map(|m| m.len()).unwrap_or(0)
+            )
+        });
+        let is_main = rel == "SKILL.md";
+        files.push(SkillFileEntry {
+            name: rel,
+            path: entry_path.to_string_lossy().to_string(),
+            content,
+            is_main,
+        });
+    }
+
+    // Sort: SKILL.md first, then alphabetically
+    files.sort_by(|a, b| {
+        if a.is_main && !b.is_main {
+            std::cmp::Ordering::Less
+        } else if !a.is_main && b.is_main {
+            std::cmp::Ordering::Greater
+        } else {
+            a.name.cmp(&b.name)
+        }
+    });
+
+    Ok(files)
 }
 
 /// Parse MCP servers from a JSON object (`mcpServers` key) into SkillEntry items.
@@ -307,6 +403,7 @@ pub(crate) fn parse_mcp_servers_json(
         skills.push(SkillEntry {
             name: name.clone(),
             path: source_path.to_string(),
+            project: String::new(),
             description,
             content: skill_content,
             frontmatter,
@@ -327,6 +424,118 @@ pub(crate) fn description_from_first_line(content: &str) -> Option<String> {
             l.to_string()
         }
     })
+}
+
+/// Decode an encoded project directory name back to an absolute filesystem path.
+///
+/// Claude and OpenCode encode project paths by replacing `/` with `-`, e.g.
+/// `/home/user/my-project` becomes `home-user-my-project`. This is ambiguous
+/// because literal hyphens in directory names are indistinguishable from path
+/// separators. We resolve the ambiguity by checking the filesystem: at each `-`,
+/// we try treating it as a path separator first, then as a literal hyphen.
+pub(crate) fn decode_project_dir_to_path(encoded: &str) -> PathBuf {
+    let naive = PathBuf::from(format!("/{}", encoded.replace('-', "/")));
+    if naive.exists() {
+        return naive;
+    }
+
+    // Try to resolve ambiguous hyphens by checking filesystem
+    let parts: Vec<&str> = encoded.split('-').collect();
+    if let Some(path) = resolve_path_segments(&parts, &PathBuf::from("/")) {
+        return path;
+    }
+
+    // Fallback to naive decode
+    naive
+}
+
+/// Recursively try to build a valid filesystem path from hyphen-separated segments.
+/// At each step, tries progressively longer hyphenated segments (greedy shortest-first
+/// for the path separator interpretation, then falling back to literal hyphens).
+fn resolve_path_segments(parts: &[&str], base: &Path) -> Option<PathBuf> {
+    if parts.is_empty() {
+        return if base.exists() {
+            Some(base.to_path_buf())
+        } else {
+            None
+        };
+    }
+
+    let mut segment = String::from(parts[0]);
+    for i in 0..parts.len() {
+        if i > 0 {
+            segment.push('-');
+            segment.push_str(parts[i]);
+        }
+        let candidate = base.join(&segment);
+        let remaining = &parts[i + 1..];
+
+        if remaining.is_empty() {
+            // Last segment \u{2014} check if the full path exists
+            if candidate.exists() {
+                return Some(candidate);
+            }
+        } else if candidate.is_dir() {
+            // Not the last segment \u{2014} recurse into this directory
+            if let Some(result) = resolve_path_segments(remaining, &candidate) {
+                return Some(result);
+            }
+        }
+    }
+
+    None
+}
+
+/// Discover known project root paths from providers that encode them (Claude, OpenCode).
+/// This allows providers that don't track project roots (Codex, Gemini) to find
+/// project-level config by checking these discovered roots.
+pub(crate) fn discover_known_project_roots() -> Vec<(String, PathBuf)> {
+    let mut roots = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+
+    let Some(home) = dirs::home_dir() else {
+        return roots;
+    };
+
+    // From Claude: ~/.claude/projects/<encoded-path>/
+    let claude_projects = home.join(".claude").join("projects");
+    if claude_projects.exists() {
+        if let Ok(entries) = std::fs::read_dir(&claude_projects) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                if entry.path().is_dir() {
+                    let encoded = entry.file_name().to_string_lossy().to_string();
+                    let root = decode_project_dir_to_path(&encoded);
+                    if seen.insert(root.clone()) {
+                        let label = root.to_string_lossy().to_string();
+                        roots.push((label, root));
+                    }
+                }
+            }
+        }
+    }
+
+    // From OpenCode: ~/.local/share/opencode/project/<encoded-path>/
+    let opencode_data = std::env::var("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| home.join(".local/share"))
+        .join("opencode")
+        .join("project");
+    if opencode_data.exists() {
+        if let Ok(entries) = std::fs::read_dir(&opencode_data) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                if entry.path().is_dir() {
+                    let encoded = entry.file_name().to_string_lossy().to_string();
+                    let root = decode_project_dir_to_path(&encoded);
+                    if seen.insert(root.clone()) {
+                        let label = root.to_string_lossy().to_string();
+                        roots.push((label, root));
+                    }
+                }
+            }
+        }
+    }
+
+    roots
 }
 
 // --- Provider resolution ---
@@ -487,8 +696,8 @@ mod tests {
 
     #[test]
     fn safe_truncate_multibyte_char_boundary() {
-        // "café" = 5 bytes (é is 2 bytes), truncating at 4 should not split é
-        let s = "café";
+        // "caf\u{00e9}" = 5 bytes (\u{00e9} is 2 bytes), truncating at 4 should not split \u{00e9}
+        let s = "caf\u{00e9}";
         assert_eq!(s.len(), 5);
         let result = safe_truncate(s, 4);
         assert_eq!(result, "caf");
@@ -496,8 +705,8 @@ mod tests {
 
     #[test]
     fn safe_truncate_emoji() {
-        let s = "hi 🎉 there";
-        // 🎉 is 4 bytes, starts at byte 3
+        let s = "hi \u{1f389} there";
+        // \u{1f389} is 4 bytes, starts at byte 3
         let result = safe_truncate(s, 5);
         assert_eq!(result, "hi ");
     }
@@ -540,7 +749,7 @@ mod tests {
     fn parse_frontmatter_preserves_inner_quotes() {
         let content = "---\nname: it's a \"test\"\n---\nBody";
         let (fm, _body) = parse_frontmatter(content);
-        // Mismatched quotes — not stripped
+        // Mismatched quotes \u{2014} not stripped
         assert_eq!(fm.get("name").unwrap(), "it's a \"test\"");
     }
 
@@ -699,5 +908,91 @@ mod tests {
             description_from_first_line("\n\n  \n# Title").as_deref(),
             Some("Title")
         );
+    }
+
+    // --- list_skill_files ---
+
+    #[test]
+    fn list_skill_files_multiple_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill_dir = dir.path().join("my-skill");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        std::fs::write(skill_dir.join("SKILL.md"), "---\nname: test\n---\n# Skill").unwrap();
+        std::fs::write(skill_dir.join("helper.sh"), "#!/bin/bash\necho hi").unwrap();
+        std::fs::write(skill_dir.join("README.md"), "# README").unwrap();
+
+        let skill_path = skill_dir.join("SKILL.md");
+        let files = list_skill_files(skill_path.to_str().unwrap()).unwrap();
+
+        assert_eq!(files.len(), 3);
+        // SKILL.md should be first
+        assert_eq!(files[0].name, "SKILL.md");
+        assert!(files[0].is_main);
+        // Remaining sorted alphabetically
+        assert_eq!(files[1].name, "README.md");
+        assert!(!files[1].is_main);
+        assert_eq!(files[2].name, "helper.sh");
+        assert!(!files[2].is_main);
+    }
+
+    #[test]
+    fn list_skill_files_single_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill_dir = dir.path().join("solo");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        std::fs::write(skill_dir.join("SKILL.md"), "# Solo skill").unwrap();
+
+        let skill_path = skill_dir.join("SKILL.md");
+        let files = list_skill_files(skill_path.to_str().unwrap()).unwrap();
+
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].name, "SKILL.md");
+        assert!(files[0].is_main);
+        assert_eq!(files[0].content, "# Solo skill");
+    }
+
+    #[test]
+    fn list_skill_files_nonexistent_dir() {
+        let files = list_skill_files("/tmp/nonexistent-skill-dir-test/SKILL.md").unwrap();
+        assert!(files.is_empty());
+    }
+
+    #[test]
+    fn list_skill_files_includes_nested_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill_dir = dir.path().join("with-subdir");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        std::fs::write(skill_dir.join("SKILL.md"), "# Main").unwrap();
+        std::fs::create_dir_all(skill_dir.join("subdir")).unwrap();
+        std::fs::write(skill_dir.join("subdir").join("nested.txt"), "nested").unwrap();
+
+        let skill_path = skill_dir.join("SKILL.md");
+        let files = list_skill_files(skill_path.to_str().unwrap()).unwrap();
+
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].name, "SKILL.md");
+        assert!(files[0].is_main);
+        assert_eq!(files[1].name, "subdir/nested.txt");
+        assert!(!files[1].is_main);
+        assert_eq!(files[1].content, "nested");
+    }
+
+    #[test]
+    fn list_skill_files_reads_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill_dir = dir.path().join("content-test");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        std::fs::write(skill_dir.join("SKILL.md"), "# Main skill").unwrap();
+        std::fs::write(
+            skill_dir.join("setup.sh"),
+            "#!/bin/bash\nset -e\necho setup",
+        )
+        .unwrap();
+
+        let skill_path = skill_dir.join("SKILL.md");
+        let files = list_skill_files(skill_path.to_str().unwrap()).unwrap();
+
+        let script = files.iter().find(|f| f.name == "setup.sh").unwrap();
+        assert_eq!(script.content, "#!/bin/bash\nset -e\necho setup");
     }
 }
