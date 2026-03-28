@@ -1,5 +1,14 @@
-import { ChevronLeft, ChevronRight, Copy, Loader2, RefreshCw, Search, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Loader2,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -59,15 +68,25 @@ function SessionCard({
   matchInfo,
 }: SessionCardProps) {
   const cardClassName = isSelected ? "bg-accent border-primary" : "hover:bg-accent/50";
+  const [copied, setCopied] = useState(false);
+  const [spinning, setSpinning] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const spinTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   function handleCopyClick(e: React.MouseEvent) {
     e.stopPropagation();
     onCopyId(session.id);
+    clearTimeout(copyTimerRef.current);
+    setCopied(true);
+    copyTimerRef.current = setTimeout(() => setCopied(false), 1000);
   }
 
   function handleReloadClick(e: React.MouseEvent) {
     e.stopPropagation();
     onReload(session);
+    clearTimeout(spinTimerRef.current);
+    setSpinning(true);
+    spinTimerRef.current = setTimeout(() => setSpinning(false), 1000);
   }
 
   return (
@@ -92,7 +111,7 @@ function SessionCard({
               className="p-1 hover:cursor-pointer rounded-r-none"
               title="Copy session ID"
             >
-              <Copy className="h-2 w-2" />
+              {copied ? <Check className="h-2 w-2 text-green-500" /> : <Copy className="h-2 w-2" />}
             </Button>
             <Button
               variant="ghost"
@@ -101,7 +120,7 @@ function SessionCard({
               className="p-1 hover:cursor-pointer rounded-l-none border-l"
               title="Reload session from disk"
             >
-              <RefreshCw className="h-2 w-2" />
+              <RefreshCw className={`h-2 w-2 ${spinning ? "animate-spin" : ""}`} />
             </Button>
           </div>
         </div>
