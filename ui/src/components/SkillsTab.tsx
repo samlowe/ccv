@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -123,27 +123,52 @@ function SkillFileBadges({
   activeFile: SkillFileEntry | null;
   onSelect: (file: SkillFileEntry) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    // Check if content overflows a single row
+    setOverflows(el.scrollHeight > el.clientHeight + 2);
+  }, [files]);
+
   if (files.length <= 1) return null;
 
   return (
-    <div className="px-4 py-1.5 border-b border-border bg-muted/30 flex items-center gap-1.5 flex-wrap shrink-0">
-      {files.map((file) => {
-        const isActive = activeFile?.path === file.path;
-        return (
-          <button
-            key={file.path}
-            onClick={() => onSelect(file)}
-            className={`px-2 py-0.5 text-xs font-mono rounded-md transition-colors ${
-              isActive
-                ? "bg-primary text-primary-foreground"
-                : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
-            }`}
-            title={file.path}
-          >
-            {file.name}
-          </button>
-        );
-      })}
+    <div className="border-b border-border bg-muted/30 shrink-0">
+      <div
+        ref={contentRef}
+        className="px-4 py-1.5 flex items-start gap-1.5 flex-wrap overflow-y-auto transition-[max-height] duration-200"
+        style={{ maxHeight: expanded ? "50vh" : "1.75rem" }}
+      >
+        {files.map((file) => {
+          const isActive = activeFile?.path === file.path;
+          return (
+            <button
+              key={file.path}
+              onClick={() => onSelect(file)}
+              className={`px-2 py-0.5 text-xs font-mono rounded-md transition-colors shrink-0 ${
+                isActive
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
+              }`}
+              title={file.path}
+            >
+              {file.name}
+            </button>
+          );
+        })}
+      </div>
+      {overflows && (
+        <button
+          onClick={() => setExpanded((v) => !v)}
+          className="w-full py-0.5 text-[10px] text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors"
+        >
+          {expanded ? "\u25B2 Show less" : `\u25BC ${files.length} files`}
+        </button>
+      )}
     </div>
   );
 }
