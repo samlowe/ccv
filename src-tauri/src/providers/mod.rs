@@ -905,4 +905,87 @@ mod tests {
             Some("Title")
         );
     }
+
+    // --- list_skill_files ---
+
+    #[test]
+    fn list_skill_files_multiple_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill_dir = dir.path().join("my-skill");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        std::fs::write(skill_dir.join("SKILL.md"), "---\nname: test\n---\n# Skill").unwrap();
+        std::fs::write(skill_dir.join("helper.sh"), "#!/bin/bash\necho hi").unwrap();
+        std::fs::write(skill_dir.join("README.md"), "# README").unwrap();
+
+        let skill_path = skill_dir.join("SKILL.md");
+        let files = list_skill_files(skill_path.to_str().unwrap()).unwrap();
+
+        assert_eq!(files.len(), 3);
+        // SKILL.md should be first
+        assert_eq!(files[0].name, "SKILL.md");
+        assert!(files[0].is_main);
+        // Remaining sorted alphabetically
+        assert_eq!(files[1].name, "README.md");
+        assert!(!files[1].is_main);
+        assert_eq!(files[2].name, "helper.sh");
+        assert!(!files[2].is_main);
+    }
+
+    #[test]
+    fn list_skill_files_single_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill_dir = dir.path().join("solo");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        std::fs::write(skill_dir.join("SKILL.md"), "# Solo skill").unwrap();
+
+        let skill_path = skill_dir.join("SKILL.md");
+        let files = list_skill_files(skill_path.to_str().unwrap()).unwrap();
+
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].name, "SKILL.md");
+        assert!(files[0].is_main);
+        assert_eq!(files[0].content, "# Solo skill");
+    }
+
+    #[test]
+    fn list_skill_files_nonexistent_dir() {
+        let files = list_skill_files("/tmp/nonexistent-skill-dir-test/SKILL.md").unwrap();
+        assert!(files.is_empty());
+    }
+
+    #[test]
+    fn list_skill_files_skips_subdirectories() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill_dir = dir.path().join("with-subdir");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        std::fs::write(skill_dir.join("SKILL.md"), "# Main").unwrap();
+        std::fs::create_dir_all(skill_dir.join("subdir")).unwrap();
+        std::fs::write(skill_dir.join("subdir").join("nested.txt"), "nested").unwrap();
+
+        let skill_path = skill_dir.join("SKILL.md");
+        let files = list_skill_files(skill_path.to_str().unwrap()).unwrap();
+
+        // Should only find SKILL.md, not nested files
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].name, "SKILL.md");
+    }
+
+    #[test]
+    fn list_skill_files_reads_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill_dir = dir.path().join("content-test");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        std::fs::write(skill_dir.join("SKILL.md"), "# Main skill").unwrap();
+        std::fs::write(
+            skill_dir.join("setup.sh"),
+            "#!/bin/bash\nset -e\necho setup",
+        )
+        .unwrap();
+
+        let skill_path = skill_dir.join("SKILL.md");
+        let files = list_skill_files(skill_path.to_str().unwrap()).unwrap();
+
+        let script = files.iter().find(|f| f.name == "setup.sh").unwrap();
+        assert_eq!(script.content, "#!/bin/bash\nset -e\necho setup");
+    }
 }
