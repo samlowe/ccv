@@ -137,6 +137,14 @@ pub struct MemoryEntry {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SkillFileEntry {
+    pub name: String,
+    pub path: String,
+    pub content: String,
+    pub is_main: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ContentSearchResult {
     pub session_id: String,
     pub match_count: usize,
@@ -293,6 +301,58 @@ pub(crate) fn scan_skill_md_files(
     Ok(skills)
 }
 
+/// List all files in a skill's folder given the path to the main SKILL.md file.
+pub fn list_skill_files(
+    skill_path: &str,
+) -> Result<Vec<SkillFileEntry>, Box<dyn std::error::Error>> {
+    let path = Path::new(skill_path);
+    let dir = path.parent().ok_or("Cannot determine skill directory")?;
+
+    if !dir.exists() {
+        return Ok(vec![]);
+    }
+
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let entry_path = entry.path();
+        if !entry_path.is_file() {
+            continue;
+        }
+        let name = entry_path
+            .file_name()
+            .and_then(|f| f.to_str())
+            .unwrap_or("unknown")
+            .to_string();
+        let content = std::fs::read_to_string(&entry_path).unwrap_or_else(|_| {
+            format!(
+                "(binary file \u{2014} {} bytes)",
+                entry_path.metadata().map(|m| m.len()).unwrap_or(0)
+            )
+        });
+        let is_main = name == "SKILL.md";
+        files.push(SkillFileEntry {
+            name,
+            path: entry_path.to_string_lossy().to_string(),
+            content,
+            is_main,
+        });
+    }
+
+    // Sort: SKILL.md first, then alphabetically
+    files.sort_by(|a, b| {
+        if a.is_main && !b.is_main {
+            std::cmp::Ordering::Less
+        } else if !a.is_main && b.is_main {
+            std::cmp::Ordering::Greater
+        } else {
+            a.name.cmp(&b.name)
+        }
+    });
+
+    Ok(files)
+}
+
 /// Parse MCP servers from a JSON object (`mcpServers` key) into SkillEntry items.
 pub(crate) fn parse_mcp_servers_json(
     mcp_servers: &serde_json::Map<String, serde_json::Value>,
@@ -407,12 +467,12 @@ fn resolve_path_segments(parts: &[&str], base: &Path) -> Option<PathBuf> {
         let remaining = &parts[i + 1..];
 
         if remaining.is_empty() {
-            // Last segment — check if the full path exists
+            // Last segment \u{2014} check if the full path exists
             if candidate.exists() {
                 return Some(candidate);
             }
         } else if candidate.is_dir() {
-            // Not the last segment — recurse into this directory
+            // Not the last segment \u{2014} recurse into this directory
             if let Some(result) = resolve_path_segments(remaining, &candidate) {
                 return Some(result);
             }
@@ -632,8 +692,8 @@ mod tests {
 
     #[test]
     fn safe_truncate_multibyte_char_boundary() {
-        // "café" = 5 bytes (é is 2 bytes), truncating at 4 should not split é
-        let s = "café";
+        // "caf\u{00e9}" = 5 bytes (\u{00e9} is 2 bytes), truncating at 4 should not split \u{00e9}
+        let s = "caf\u{00e9}";
         assert_eq!(s.len(), 5);
         let result = safe_truncate(s, 4);
         assert_eq!(result, "caf");
@@ -641,8 +701,8 @@ mod tests {
 
     #[test]
     fn safe_truncate_emoji() {
-        let s = "hi 🎉 there";
-        // 🎉 is 4 bytes, starts at byte 3
+        let s = "hi \u{1f389} there";
+        // \u{1f389} is 4 bytes, starts at byte 3
         let result = safe_truncate(s, 5);
         assert_eq!(result, "hi ");
     }
@@ -685,7 +745,7 @@ mod tests {
     fn parse_frontmatter_preserves_inner_quotes() {
         let content = "---\nname: it's a \"test\"\n---\nBody";
         let (fm, _body) = parse_frontmatter(content);
-        // Mismatched quotes — not stripped
+        // Mismatched quotes \u{2014} not stripped
         assert_eq!(fm.get("name").unwrap(), "it's a \"test\"");
     }
 
