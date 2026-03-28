@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { useProjectFilter } from "../hooks/useProjectFilter";
-import { listSkills } from "../hooks/useTauri";
-import type { ProviderId, SkillEntry } from "../types";
+import { listSkills, listSkillFiles } from "../hooks/useTauri";
+import type { ProviderId, SkillEntry, SkillFileEntry } from "../types";
 import { ErrorBanner } from "./ErrorBanner";
 import { FileActions } from "./FileActions";
 import { MarkdownViewer } from "./MarkdownViewer";
@@ -93,7 +93,121 @@ function SkillsListBody({
   );
 }
 
+function isMarkdownFile(name: string): boolean {
+  const lower = name.toLowerCase();
+  return lower.endsWith(".md") || lower.endsWith(".mdx") || lower.endsWith(".markdown");
+}
+
+function CodeViewer({ content }: { content: string }) {
+  return (
+    <div className="p-4 overflow-auto h-full">
+      <pre
+        className="rounded p-3 text-xs font-mono overflow-x-auto"
+        style={{
+          backgroundColor: "var(--md-code-bg)",
+          color: "var(--md-foreground)",
+        }}
+      >
+        <code>{content}</code>
+      </pre>
+    </div>
+  );
+}
+
+function SkillFileBadges({
+  files,
+  activeFile,
+  onSelect,
+}: {
+  files: SkillFileEntry[];
+  activeFile: SkillFileEntry | null;
+  onSelect: (file: SkillFileEntry) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    // Check if content overflows a single row
+    setOverflows(el.scrollHeight > el.clientHeight + 2);
+  }, [files]);
+
+  if (files.length <= 1) return null;
+
+  return (
+    <div className="border-b border-border bg-muted/30 shrink-0 relative">
+      <div
+        ref={contentRef}
+        className={`px-4 py-1.5 flex items-start gap-1.5 flex-wrap overflow-y-auto transition-[max-height] duration-200 ${overflows ? "pr-16" : ""}`}
+        style={{ maxHeight: expanded ? "50vh" : "1.75rem" }}
+      >
+        {files.map((file) => {
+          const isActive = activeFile?.path === file.path;
+          return (
+            <button
+              key={file.path}
+              onClick={() => onSelect(file)}
+              className={`px-2 py-0.5 text-xs font-mono rounded-md transition-colors shrink-0 ${
+                isActive
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
+              }`}
+              title={file.path}
+            >
+              {file.name}
+            </button>
+          );
+        })}
+      </div>
+      {overflows && (
+        <button
+          onClick={() => setExpanded((v) => !v)}
+          className="absolute right-2 top-1 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground bg-muted/80 hover:bg-accent rounded transition-colors backdrop-blur-sm"
+        >
+          {expanded ? "\u25B2 Less" : `\u25BC ${files.length}`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function SkillDetailPanel({ skill }: { skill: SkillEntry | null }) {
+  const [files, setFiles] = useState<SkillFileEntry[]>([]);
+  const [activeFile, setActiveFile] = useState<SkillFileEntry | null>(null);
+
+  useEffect(() => {
+    if (!skill) {
+      setFiles([]);
+      setActiveFile(null);
+      return;
+    }
+
+    let cancelled = false;
+    listSkillFiles(skill.path)
+      .then((entries) => {
+        if (cancelled) return;
+        if (entries.length > 1) {
+          setFiles(entries);
+          const main = entries.find((f) => f.is_main) ?? entries[0];
+          setActiveFile(main);
+        } else {
+          // Single file or no files — just show the skill content directly
+          setFiles([]);
+          setActiveFile(null);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setFiles([]);
+        setActiveFile(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [skill?.path]);
+
   if (!skill) {
     return (
       <div className="flex items-center justify-center h-full text-sm text-muted-foreground">
@@ -102,17 +216,30 @@ function SkillDetailPanel({ skill }: { skill: SkillEntry | null }) {
     );
   }
 
+  const displayFile = activeFile;
+  const displayContent = displayFile ? displayFile.content : skill.content;
+  const displayPath = displayFile ? displayFile.path : skill.path;
+  const showAsMarkdown = displayFile ? isMarkdownFile(displayFile.name) : true;
+
   return (
     <>
       <div className="px-4 py-2 border-b flex items-center gap-3 shrink-0 bg-card border-border">
         <span className="text-sm font-semibold text-foreground">{skill.name}</span>
-        <span className="text-sm font-mono truncate text-muted-foreground" title={skill.path}>
-          {skill.path}
+        <span className="text-sm font-mono truncate text-muted-foreground" title={displayPath}>
+          {displayPath}
         </span>
-        <FileActions path={skill.path} showOpen />
+        <FileActions path={displayPath} showOpen />
       </div>
+      <SkillFileBadges files={files} activeFile={activeFile} onSelect={setActiveFile} />
       <div className="flex-1 overflow-y-auto">
-        <MarkdownViewer content={skill.content} frontmatter={skill.frontmatter} />
+        {showAsMarkdown ? (
+          <MarkdownViewer
+            content={displayContent}
+            frontmatter={displayFile?.is_main ? skill.frontmatter : undefined}
+          />
+        ) : (
+          <CodeViewer content={displayContent} />
+        )}
       </div>
     </>
   );
