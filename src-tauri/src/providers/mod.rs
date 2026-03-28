@@ -301,7 +301,8 @@ pub(crate) fn scan_skill_md_files(
     Ok(skills)
 }
 
-/// List all files in a skill's folder given the path to the main SKILL.md file.
+/// List all files in a skill's folder (recursively) given the path to the main SKILL.md file.
+/// File names use paths relative to the skill root, e.g. `subfolder/script.sh`.
 pub fn list_skill_files(
     skill_path: &str,
 ) -> Result<Vec<SkillFileEntry>, Box<dyn std::error::Error>> {
@@ -313,26 +314,29 @@ pub fn list_skill_files(
     }
 
     let mut files = Vec::new();
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
+    for entry in WalkDir::new(dir)
+        .min_depth(1)
+        .into_iter()
+        .filter_map(|e| e.ok())
+    {
         let entry_path = entry.path();
         if !entry_path.is_file() {
             continue;
         }
-        let name = entry_path
-            .file_name()
-            .and_then(|f| f.to_str())
-            .unwrap_or("unknown")
+        let rel = entry_path
+            .strip_prefix(dir)
+            .unwrap_or(entry_path)
+            .to_string_lossy()
             .to_string();
-        let content = std::fs::read_to_string(&entry_path).unwrap_or_else(|_| {
+        let content = std::fs::read_to_string(entry_path).unwrap_or_else(|_| {
             format!(
                 "(binary file \u{2014} {} bytes)",
                 entry_path.metadata().map(|m| m.len()).unwrap_or(0)
             )
         });
-        let is_main = name == "SKILL.md";
+        let is_main = rel == "SKILL.md";
         files.push(SkillFileEntry {
-            name,
+            name: rel,
             path: entry_path.to_string_lossy().to_string(),
             content,
             is_main,
@@ -954,7 +958,7 @@ mod tests {
     }
 
     #[test]
-    fn list_skill_files_skips_subdirectories() {
+    fn list_skill_files_includes_nested_files() {
         let dir = tempfile::tempdir().unwrap();
         let skill_dir = dir.path().join("with-subdir");
         std::fs::create_dir_all(&skill_dir).unwrap();
@@ -965,9 +969,12 @@ mod tests {
         let skill_path = skill_dir.join("SKILL.md");
         let files = list_skill_files(skill_path.to_str().unwrap()).unwrap();
 
-        // Should only find SKILL.md, not nested files
-        assert_eq!(files.len(), 1);
+        assert_eq!(files.len(), 2);
         assert_eq!(files[0].name, "SKILL.md");
+        assert!(files[0].is_main);
+        assert_eq!(files[1].name, "subdir/nested.txt");
+        assert!(!files[1].is_main);
+        assert_eq!(files[1].content, "nested");
     }
 
     #[test]
