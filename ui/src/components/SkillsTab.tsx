@@ -137,10 +137,10 @@ function SkillFileBadges({
   if (files.length <= 1) return null;
 
   return (
-    <div className="border-b border-border bg-muted/30 shrink-0">
+    <div className="border-b border-border bg-muted/30 shrink-0 relative">
       <div
         ref={contentRef}
-        className="px-4 py-1.5 flex items-start gap-1.5 flex-wrap overflow-y-auto transition-[max-height] duration-200"
+        className={`px-4 py-1.5 flex items-start gap-1.5 flex-wrap overflow-y-auto transition-[max-height] duration-200 ${overflows ? "pr-16" : ""}`}
         style={{ maxHeight: expanded ? "50vh" : "1.75rem" }}
       >
         {files.map((file) => {
@@ -164,9 +164,9 @@ function SkillFileBadges({
       {overflows && (
         <button
           onClick={() => setExpanded((v) => !v)}
-          className="w-full py-0.5 text-[10px] text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors"
+          className="absolute right-2 top-1 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground bg-muted/80 hover:bg-accent rounded transition-colors backdrop-blur-sm"
         >
-          {expanded ? "\u25B2 Show less" : `\u25BC ${files.length} files`}
+          {expanded ? "\u25B2 Less" : `\u25BC ${files.length}`}
         </button>
       )}
     </div>
