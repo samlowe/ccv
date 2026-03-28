@@ -2,7 +2,7 @@ mod providers;
 
 use providers::{
     CommandEntry, ContentSearchResult, HookConfig, InstructionEntry, MemoryEntry, PlanEntry,
-    ProviderInfo, RuleEntry, SessionEntry, SessionMessage, SkillEntry,
+    ProviderInfo, RuleEntry, SessionEntry, SessionMessage, SkillEntry, SkillFileEntry,
 };
 use tauri::async_runtime;
 
@@ -130,6 +130,11 @@ async fn list_configs(provider_id: String) -> Result<Vec<providers::ConfigEntry>
 }
 
 #[tauri::command]
+fn list_skill_files(skill_path: String) -> Result<Vec<SkillFileEntry>, String> {
+    providers::list_skill_files(&skill_path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn open_path(path: String) -> Result<(), String> {
     open::that(&path).map_err(|e| format!("Failed to open {}: {}", path, e))
 }
@@ -166,6 +171,7 @@ pub fn run() {
             load_session,
             list_instructions,
             list_skills,
+            list_skill_files,
             open_path,
             read_file_content,
             list_plans,

@@ -63,6 +63,13 @@ export interface SkillEntry {
   frontmatter: Record<string, string>;
 }
 
+export interface SkillFileEntry {
+  name: string;
+  path: string;
+  content: string;
+  is_main: boolean;
+}
+
 export interface PlanEntry {
   name: string;
   path: string;

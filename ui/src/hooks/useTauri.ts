@@ -6,6 +6,7 @@ import type {
   InstructionEntry,
   ContentSearchResult,
   SkillEntry,
+  SkillFileEntry,
   PlanEntry,
   HookConfig,
   CommandEntry,
@@ -43,6 +44,10 @@ export async function searchSessions(
 
 export async function listSkills(providerId: string): Promise<SkillEntry[]> {
   return invoke<SkillEntry[]>("list_skills", { providerId });
+}
+
+export async function listSkillFiles(skillPath: string): Promise<SkillFileEntry[]> {
+  return invoke<SkillFileEntry[]>("list_skill_files", { skillPath });
 }
 
 export async function readFileContent(path: string): Promise<string> {
