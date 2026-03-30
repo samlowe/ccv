@@ -171,4 +171,4 @@ MIT
 
 ## Note
 
-This project was mostly vibe coded, and hence althpugh it appears to work well, it may have issues.
+This project was mostly vibe coded, and hence although it appears to work well, its code has not been reviewed and certainly no assurances about it are made. Use is at the users own risk.
