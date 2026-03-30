@@ -1,21 +1,50 @@
 # Claude Code Viewer (ccv)
 
-A desktop application to view your local Claude Code assets and history. Built with Rust + Tauri, React, and Tailwind CSS.
+A desktop application to view your local AI coding assistant assets and history. Supports Claude Code, Codex CLI, Cursor, Gemini, and OpenCode. Built with Rust + Tauri, React, and Tailwind CSS.
 
 ## Features
 
-- **Sessions viewer** - Browse and search session history with a chat view display. Copy session IDs for quick access.
-- **Skills viewer** - View skill markdown files with frontmatter parsing (YAML frontmatter used by agent skills)
-- **Plans viewer** - Browse plan files with markdown rendering
-- **Hooks viewer** - Inspect configured hooks and view hook scripts
-- **Commands viewer** - Browse custom slash commands
+### Tabs
+
+- **Sessions** — Browse and search session history with a chat view display. Filter messages by type, filter by project, copy session IDs, and reload sessions on demand.
+- **Instructions** — View project instruction files (CLAUDE.md, AGENT.md) with markdown rendering.
+- **Skills** — Browse skill markdown files with frontmatter parsing. Navigate skill folder contents via a collapsible accordion with recursive file listing.
+- **Plans** — Browse plan files with markdown rendering.
+- **Hooks** — Inspect configured hooks and view hook scripts.
+- **Commands** — Browse custom slash commands.
+- **Rules** — Browse rule files with search and markdown rendering.
+- **Memories** — Browse agent memory files with project filter and pagination.
+- **Config** — View provider settings and configuration files.
+
+### Provider Support
+
+Switch between AI coding assistant providers via the provider selector:
+
+- Claude Code
+- Codex CLI
+- Cursor
+- Gemini
+- OpenCode
+
+Each provider exposes the tabs relevant to its feature set. Tabs unavailable for the selected provider are hidden automatically.
+
+### Source & Project Filtering
+
+- **Source filter** — Switch between home-level (`~/.claude/`) and project-level (`.claude/`) assets.
+- **Project filter** — Filter Sessions and Memories by a specific project.
+
+### File Actions
+
+Every tab includes **Open in Editor** and **Open Containing Folder** buttons for quick access to the underlying files.
 
 ### Markdown Viewer
+
 - Parses YAML frontmatter (name, description, and other fields)
 - Renders GitHub Flavored Markdown
-- Themed and zoomable (persisted in local storage)
+- Themed and zoomable (zoom level persisted in local storage)
 
 ### Themes
+
 - GitHub Light
 - GitHub Dark
 - VS Code Light
@@ -24,11 +53,65 @@ A desktop application to view your local Claude Code assets and history. Built w
 - Tokyo Night
 - Seti Black
 
-### Other Features
-- Folder selector to switch between `~/.claude` (global) and project-level `.claude` directories
-- Search/filter on every tab to quickly find relevant items
-- Fast, responsive UI with no animations
-- Session ID copy button for quick access
+### Other
+
+- Persisted tab, provider, and zoom state across restarts
+- Search/filter on every tab
+- Virtualized session chat view for performance with large histories
+- Animated icon buttons
+
+## Installation
+
+There are no pre-built releases yet — install by building from source (see [Development](#development) below).
+
+Once built, the output files are in `src-tauri/target/release/bundle/`:
+
+### macOS
+
+Open the `.dmg` file and drag **ccv** to your Applications folder.
+
+### Windows
+
+Run the `.msi` or NSIS `.exe` installer. The NSIS installer supports both per-user and system-wide installs.
+
+### Linux — Ubuntu / Debian
+
+```bash
+sudo apt install ./ccv_*.deb
+```
+
+Or with `dpkg`:
+
+```bash
+sudo dpkg -i ccv_*.deb
+```
+
+### Linux — Fedora / RHEL / openSUSE
+
+```bash
+sudo dnf install ./ccv_*.rpm
+```
+
+Or with `rpm`:
+
+```bash
+sudo rpm -i ccv_*.rpm
+```
+
+### Linux — Arch
+
+No native package is provided. Use the AppImage (see below), or build from source.
+
+### Linux — Other distributions
+
+Use the `.AppImage` file:
+
+```bash
+chmod +x ccv_*.AppImage
+./ccv_*.AppImage
+```
+
+You can optionally integrate it with your desktop environment using a tool like [AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher).
 
 ## Development
 
@@ -56,6 +139,7 @@ cargo tauri build
 ```
 
 Build outputs:
+
 - **Linux**: `.deb`, `.rpm`, `.AppImage`
 - **macOS**: `.dmg`
 - **Windows**: `.msi` / NSIS installer
@@ -75,6 +159,7 @@ The app reads from `~/.claude/` (or project-level `.claude/`) which contains:
 │       └── SKILL.md
 ├── plans/                 # Plan files
 ├── commands/              # Custom slash commands (.md)
+├── memories/              # Agent memory files
 ├── todos/                 # Todo JSON files
 ├── plugins/               # Plugin configuration
 └── hooks/                 # Hook scripts
@@ -83,3 +168,7 @@ The app reads from `~/.claude/` (or project-level `.claude/`) which contains:
 ## License
 
 MIT
+
+## Note
+
+This project was mostly vibe coded, and hence althpugh it appears to work well, it may have issues.
