@@ -1,6 +1,6 @@
 # Claude Code Viewer (ccv)
 
-A desktop application to view your local AI coding assistant assets and history. Supports Claude Code, Codex CLI, Cursor, Gemini, and OpenCode. Built with Rust + Tauri, React, and Tailwind CSS.
+A desktop application to view your local AI coding assistant assets and history. Supports Claude Code, Codex CLI, Cursor, Gemini, OpenCode, and StrataCode. Built with Rust + Tauri, React, and Tailwind CSS.
 
 ## Features
 
@@ -25,6 +25,7 @@ Switch between AI coding assistant providers via the provider selector:
 - Cursor
 - Gemini
 - OpenCode
+- StrataCode
 
 Each provider exposes the tabs relevant to its feature set. Tabs unavailable for the selected provider are hidden automatically.
 

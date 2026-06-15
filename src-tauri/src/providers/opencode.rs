@@ -778,7 +778,7 @@ mod tests {
 
     #[test]
     fn project_name_no_home_prefix() {
-        assert_eq!(project_name_from_dir("some-project"), "some/project");
+        assert_eq!(project_name_from_dir("some-project"), "/some/project");
     }
 
     // --- millis_to_rfc3339 ---

@@ -3,6 +3,7 @@ pub mod codex;
 pub mod cursor;
 pub mod gemini;
 pub mod opencode;
+pub mod stratacode;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -586,6 +587,17 @@ fn resolve_gemini(home: &Path) -> ResolvedProvider {
     }
 }
 
+fn resolve_stratacode(home: &Path) -> ResolvedProvider {
+    let path = std::env::var("STRATACODE_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| home.join(".stratacode"));
+    let exists = path.exists();
+    ResolvedProvider {
+        provider: Box::new(stratacode::StratacodeProvider::new(path)),
+        exists,
+    }
+}
+
 fn resolve_opencode(home: &Path) -> ResolvedProvider {
     let data_path = std::env::var("XDG_DATA_HOME")
         .map(PathBuf::from)
@@ -617,6 +629,7 @@ pub fn discover_providers() -> Vec<ProviderInfo> {
         resolve_cursor(&home),
         Some(resolve_gemini(&home)),
         Some(resolve_opencode(&home)),
+        Some(resolve_stratacode(&home)),
     ];
 
     for resolved in resolvers.into_iter().flatten() {
@@ -637,6 +650,7 @@ pub fn get_provider(id: &str) -> Result<Box<dyn Provider>, String> {
         "cursor" => resolve_cursor(&home),
         "gemini" => Some(resolve_gemini(&home)),
         "opencode" => Some(resolve_opencode(&home)),
+        "stratacode" => Some(resolve_stratacode(&home)),
         _ => return Err(format!("Unknown provider: {}", id)),
     };
 

@@ -26,6 +26,8 @@ function providerLabel(id: ProviderId): string {
       return "Gemini CLI";
     case "opencode":
       return "OpenCode";
+    case "stratacode":
+      return "StrataCode";
     default:
       return id;
   }
