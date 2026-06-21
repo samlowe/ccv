@@ -1,4 +1,5 @@
 use super::*;
+use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -182,7 +183,7 @@ impl Provider for OpenCodeProvider {
                 has_commands: !command_files.is_empty() || has_project_content,
                 has_rules: false,
                 has_memories: false,
-                has_session_search: false,
+                has_session_search: true,
             },
         }
     }
@@ -348,6 +349,33 @@ impl Provider for OpenCodeProvider {
         } else {
             Ok("{}".to_string())
         }
+    }
+
+    fn search_sessions(
+        &self,
+        query: &str,
+    ) -> Result<Vec<ContentSearchResult>, Box<dyn std::error::Error>> {
+        let query_lower = query.to_lowercase();
+        if query_lower.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        // OpenCode spreads each session across info/message/part JSON files.
+        // Rather than re-walk that layout, reuse the same loader the viewer uses
+        // and search the rendered messages in parallel. session ids here match
+        // those from `list_sessions`.
+        let sessions = self.list_sessions()?;
+
+        let mut results: Vec<ContentSearchResult> = sessions
+            .par_iter()
+            .filter_map(|session| {
+                let messages = self.load_session(&session.path).ok()?;
+                search_session_messages(&messages, &session.id, &query_lower)
+            })
+            .collect();
+
+        results.sort_by(|a, b| b.match_count.cmp(&a.match_count));
+        Ok(results)
     }
 
     fn list_skills(&self) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
@@ -1218,6 +1246,105 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let messages = load_opencode_session(dir.path(), "nonexistent").unwrap();
         assert!(messages.is_empty());
+    }
+
+    // --- session search ---
+
+    #[test]
+    fn search_finds_matches_in_text_messages() {
+        let dir = tempfile::tempdir().unwrap();
+        let session_id = "sess1";
+        let msg_dir = dir.path().join("storage/session/message").join(session_id);
+        let part_dir = dir.path().join("storage/session/part").join(session_id);
+
+        std::fs::create_dir_all(&msg_dir).unwrap();
+        std::fs::write(
+            msg_dir.join("msg1.json"),
+            r#"{"id": "msg1", "role": "user", "time": {"created": 1000}}"#,
+        )
+        .unwrap();
+        let user_part_dir = part_dir.join("msg1");
+        std::fs::create_dir_all(&user_part_dir).unwrap();
+        std::fs::write(
+            user_part_dir.join("part1.json"),
+            r#"{"id": "part1", "type": "text", "text": "How do I parse JSON?"}"#,
+        )
+        .unwrap();
+
+        std::fs::write(
+            msg_dir.join("msg2.json"),
+            r#"{"id": "msg2", "role": "assistant", "time": {"created": 2000}}"#,
+        )
+        .unwrap();
+        let asst_part_dir = part_dir.join("msg2");
+        std::fs::create_dir_all(&asst_part_dir).unwrap();
+        std::fs::write(
+            asst_part_dir.join("part1.json"),
+            r#"{"id": "part1", "type": "text", "text": "Use a JSON parser."}"#,
+        )
+        .unwrap();
+
+        let messages = load_opencode_session(dir.path(), session_id).unwrap();
+        let result = search_session_messages(&messages, session_id, "json").unwrap();
+        assert_eq!(result.session_id, "sess1");
+        // "JSON" in the question and "JSON" in the answer, case-insensitive.
+        assert_eq!(result.match_count, 2);
+        assert!(result.snippet.unwrap().to_lowercase().contains("json"));
+    }
+
+    #[test]
+    fn search_matches_tool_name_input_and_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let session_id = "sess1";
+        let msg_dir = dir.path().join("storage/session/message").join(session_id);
+        let part_dir = dir.path().join("storage/session/part").join(session_id);
+
+        std::fs::create_dir_all(&msg_dir).unwrap();
+        std::fs::write(
+            msg_dir.join("msg1.json"),
+            r#"{"id": "msg1", "role": "assistant", "time": {"created": 1000}}"#,
+        )
+        .unwrap();
+        let msg_part_dir = part_dir.join("msg1");
+        std::fs::create_dir_all(&msg_part_dir).unwrap();
+        std::fs::write(
+            msg_part_dir.join("part1.json"),
+            r#"{"id": "part1", "type": "tool", "tool": "read_file", "state": {"input": "config.toml", "output": "key = value"}}"#,
+        )
+        .unwrap();
+
+        let messages = load_opencode_session(dir.path(), session_id).unwrap();
+        // Tool name ...
+        assert!(search_session_messages(&messages, session_id, "read_file").is_some());
+        // ... input preview ...
+        assert!(search_session_messages(&messages, session_id, "config.toml").is_some());
+        // ... and tool output.
+        assert!(search_session_messages(&messages, session_id, "key = value").is_some());
+    }
+
+    #[test]
+    fn search_returns_none_when_no_match() {
+        let dir = tempfile::tempdir().unwrap();
+        let session_id = "sess1";
+        let msg_dir = dir.path().join("storage/session/message").join(session_id);
+        let part_dir = dir.path().join("storage/session/part").join(session_id);
+
+        std::fs::create_dir_all(&msg_dir).unwrap();
+        std::fs::write(
+            msg_dir.join("msg1.json"),
+            r#"{"id": "msg1", "role": "user", "time": {"created": 1000}}"#,
+        )
+        .unwrap();
+        let user_part_dir = part_dir.join("msg1");
+        std::fs::create_dir_all(&user_part_dir).unwrap();
+        std::fs::write(
+            user_part_dir.join("part1.json"),
+            r#"{"id": "part1", "type": "text", "text": "Hello there"}"#,
+        )
+        .unwrap();
+
+        let messages = load_opencode_session(dir.path(), session_id).unwrap();
+        assert!(search_session_messages(&messages, session_id, "nonexistent").is_none());
     }
 
     // --- get_first_user_message ---

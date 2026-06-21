@@ -1,4 +1,5 @@
 use super::*;
+use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -54,7 +55,7 @@ impl Provider for CodexProvider {
                 has_commands: false,
                 has_rules: rules_dir.exists(),
                 has_memories: false,
-                has_session_search: false,
+                has_session_search: true,
             },
         }
     }
@@ -163,6 +164,51 @@ impl Provider for CodexProvider {
         } else {
             Ok(String::new())
         }
+    }
+
+    fn search_sessions(
+        &self,
+        query: &str,
+    ) -> Result<Vec<ContentSearchResult>, Box<dyn std::error::Error>> {
+        let sessions_dir = self.path.join("sessions");
+        let query_lower = query.to_lowercase();
+
+        if !sessions_dir.exists() || query_lower.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        // Enumerate sessions/YYYY/MM/DD/rollout-*.jsonl, then load each through
+        // the same renderer the viewer uses and search the messages in parallel.
+        // session ids here match those produced by `list_sessions`.
+        let mut session_files: Vec<(PathBuf, String)> = Vec::new();
+        for entry in WalkDir::new(&sessions_dir)
+            .min_depth(1)
+            .into_iter()
+            .filter_map(|e| e.ok())
+        {
+            let file_path = entry.path();
+            if !file_path.is_file() {
+                continue;
+            }
+            if file_path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+                continue;
+            }
+            let session_id = extract_codex_session_id(
+                &file_path.file_stem().unwrap_or_default().to_string_lossy(),
+            );
+            session_files.push((file_path.to_path_buf(), session_id));
+        }
+
+        let mut results: Vec<ContentSearchResult> = session_files
+            .par_iter()
+            .filter_map(|(path, session_id)| {
+                let messages = load_codex_session(path).ok()?;
+                search_session_messages(&messages, session_id, &query_lower)
+            })
+            .collect();
+
+        results.sort_by(|a, b| b.match_count.cmp(&a.match_count));
+        Ok(results)
     }
 
     fn list_rules(&self) -> Result<Vec<RuleEntry>, Box<dyn std::error::Error>> {
@@ -750,6 +796,46 @@ mod tests {
             messages[1].tool_result.as_deref(),
             Some("file contents here")
         );
+    }
+
+    // --- Session search ---
+
+    #[test]
+    fn search_finds_matches_across_formats() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "event_msg", "timestamp": "2026-01-01T00:00:00Z", "payload": {"type": "user_message", "message": "How do I parse JSON?"}}"#,
+            r#"{"type": "event_msg", "timestamp": "2026-01-01T00:00:01Z", "payload": {"type": "agent_message", "message": "Use a JSON library."}}"#,
+        ]);
+        let messages = load_codex_session(f.path()).unwrap();
+        let result = search_session_messages(&messages, "sess1", "json").unwrap();
+        assert_eq!(result.session_id, "sess1");
+        // "JSON" in the question and "JSON" in the answer, case-insensitive.
+        assert_eq!(result.match_count, 2);
+        assert!(result.snippet.unwrap().to_lowercase().contains("json"));
+    }
+
+    #[test]
+    fn search_matches_tool_calls_and_output() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "response_item", "timestamp": "2026-01-01T00:00:00Z", "payload": {"type": "function_call", "name": "read_file", "arguments": "{\"path\": \"config.toml\"}"}}"#,
+            r#"{"type": "response_item", "timestamp": "2026-01-01T00:00:01Z", "payload": {"type": "function_call_output", "output": "key = value"}}"#,
+        ]);
+        let messages = load_codex_session(f.path()).unwrap();
+        // Tool name ...
+        assert!(search_session_messages(&messages, "s", "read_file").is_some());
+        // ... arguments preview ...
+        assert!(search_session_messages(&messages, "s", "config.toml").is_some());
+        // ... and tool output text.
+        assert!(search_session_messages(&messages, "s", "key = value").is_some());
+    }
+
+    #[test]
+    fn search_returns_none_when_no_match() {
+        let f = write_jsonl_file(&[
+            r#"{"type": "event_msg", "timestamp": "2026-01-01T00:00:00Z", "payload": {"type": "user_message", "message": "Hello"}}"#,
+        ]);
+        let messages = load_codex_session(f.path()).unwrap();
+        assert!(search_session_messages(&messages, "sess1", "nonexistent").is_none());
     }
 
     // --- Skills directory ---

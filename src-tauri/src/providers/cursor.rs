@@ -1,4 +1,5 @@
 use super::*;
+use rayon::prelude::*;
 use std::fs;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
@@ -96,7 +97,7 @@ impl Provider for CursorProvider {
                 has_commands,
                 has_rules: false,
                 has_memories: false,
-                has_session_search: false,
+                has_session_search: true,
             },
         }
     }
@@ -181,6 +182,33 @@ impl Provider for CursorProvider {
         } else {
             Ok("{}".to_string())
         }
+    }
+
+    fn search_sessions(
+        &self,
+        query: &str,
+    ) -> Result<Vec<ContentSearchResult>, Box<dyn std::error::Error>> {
+        let query_lower = query.to_lowercase();
+        if query_lower.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        // Cursor stores sessions in several formats (SQLite workspace state plus
+        // .txt/.jsonl agent transcripts). Rather than re-parse each raw format,
+        // reuse the same loaders the viewer uses and search the rendered messages
+        // in parallel. session ids here match those from `list_sessions`.
+        let sessions = self.list_sessions()?;
+
+        let mut results: Vec<ContentSearchResult> = sessions
+            .par_iter()
+            .filter_map(|session| {
+                let messages = self.load_session(&session.path).ok()?;
+                search_session_messages(&messages, &session.id, &query_lower)
+            })
+            .collect();
+
+        results.sort_by(|a, b| b.match_count.cmp(&a.match_count));
+        Ok(results)
     }
 
     fn list_commands(&self) -> Result<Vec<CommandEntry>, Box<dyn std::error::Error>> {
@@ -1583,6 +1611,64 @@ mod tests {
         let messages = load_jsonl_transcript(&path).unwrap();
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0].role, "user");
+    }
+
+    // --- session search ---
+
+    #[test]
+    fn search_finds_matches_in_jsonl_transcript() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.jsonl");
+        std::fs::write(
+            &path,
+            r#"{"role":"user","message":{"content":[{"type":"text","text":"How do I parse JSON?"}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"Use a JSON parser library."}]}}
+"#,
+        )
+        .unwrap();
+        let messages = load_jsonl_transcript(&path).unwrap();
+        let result = search_session_messages(&messages, "sess1", "json").unwrap();
+        assert_eq!(result.session_id, "sess1");
+        // "JSON" in the question, "JSON" in the answer — case-insensitive.
+        assert_eq!(result.match_count, 2);
+        assert!(result.snippet.unwrap().to_lowercase().contains("json"));
+    }
+
+    #[test]
+    fn search_matches_tool_use_in_composer_session() {
+        let data: serde_json::Value = serde_json::from_str(
+            r#"{
+            "chat1": {
+                "messages": [
+                    {"role": "user", "text": "Read the config"},
+                    {"role": "assistant", "tool_calls": [
+                        {"function": {"name": "read_file", "arguments": "{\"path\": \"settings.json\"}"}}
+                    ]}
+                ]
+            }
+        }"#,
+        )
+        .unwrap();
+        let mut messages = Vec::new();
+        extract_cursor_composer_session_messages(&data, &mut messages);
+        // Matches the tool name ...
+        assert!(search_session_messages(&messages, "s", "read_file").is_some());
+        // ... and text inside the tool arguments.
+        assert!(search_session_messages(&messages, "s", "settings.json").is_some());
+    }
+
+    #[test]
+    fn search_returns_none_when_no_match() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.jsonl");
+        std::fs::write(
+            &path,
+            r#"{"role":"user","message":{"content":[{"type":"text","text":"Hello there"}]}}
+"#,
+        )
+        .unwrap();
+        let messages = load_jsonl_transcript(&path).unwrap();
+        assert!(search_session_messages(&messages, "sess1", "nonexistent").is_none());
     }
 
     #[test]

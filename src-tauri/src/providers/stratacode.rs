@@ -1,4 +1,5 @@
 use super::*;
+use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -33,7 +34,7 @@ impl Provider for StratacodeProvider {
                 has_commands: false,
                 has_rules: false,
                 has_memories: false,
-                has_session_search: false,
+                has_session_search: true,
             },
         }
     }
@@ -105,6 +106,50 @@ impl Provider for StratacodeProvider {
 
     fn read_config(&self) -> Result<String, Box<dyn std::error::Error>> {
         Ok(String::new())
+    }
+
+    fn search_sessions(
+        &self,
+        query: &str,
+    ) -> Result<Vec<ContentSearchResult>, Box<dyn std::error::Error>> {
+        let workdirs = self.path.join("workdirs");
+        let query_lower = query.to_lowercase();
+
+        if !workdirs.exists() || query_lower.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        // Collect every session file path first, then search them in parallel.
+        // Sessions live at workdirs/<encoded-workdir>/sessions/<id>.jsonl.
+        let mut session_files: Vec<(PathBuf, String)> = Vec::new();
+        for workdir in fs::read_dir(&workdirs)?.filter_map(|e| e.ok()) {
+            let sessions_dir = workdir.path().join("sessions");
+            if !sessions_dir.is_dir() {
+                continue;
+            }
+            for file in fs::read_dir(&sessions_dir)?.filter_map(|e| e.ok()) {
+                let file_path = file.path();
+                if file_path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+                    continue;
+                }
+                let session_id = file_path
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string();
+                session_files.push((file_path, session_id));
+            }
+        }
+
+        let mut results: Vec<ContentSearchResult> = session_files
+            .par_iter()
+            .filter_map(|(path, session_id)| {
+                search_stratacode_session_file(path, session_id, &query_lower)
+            })
+            .collect();
+
+        results.sort_by(|a, b| b.match_count.cmp(&a.match_count));
+        Ok(results)
     }
 }
 
@@ -474,6 +519,119 @@ fn render_stratacode_node(node: &serde_json::Value, messages: &mut Vec<SessionMe
     }
 }
 
+/// Search a single Strata session file for `query_lower` (already lowercased).
+///
+/// Every conversation node is searched (not just the active leaf chain), so
+/// matches in rewound/abandoned branches are still found. Returns the total
+/// match count and a snippet around the first match, or `None` if nothing hit.
+fn search_stratacode_session_file(
+    path: &Path,
+    session_id: &str,
+    query_lower: &str,
+) -> Option<ContentSearchResult> {
+    let file = fs::File::open(path).ok()?;
+    let reader = BufReader::new(file);
+    let mut match_count: usize = 0;
+    let mut first_snippet: Option<String> = None;
+
+    for line in reader.lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(_) => continue,
+        };
+        if line.trim().is_empty() {
+            continue;
+        }
+
+        let value: serde_json::Value = match serde_json::from_str(&line) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+
+        // Skip leaf-pointer control lines; they are not conversation entries.
+        if value.get("__leaf__").is_some() {
+            continue;
+        }
+
+        for text in extract_stratacode_searchable_text(&value) {
+            let count = text.to_lowercase().matches(query_lower).count();
+            if count > 0 {
+                match_count += count;
+                if first_snippet.is_none() {
+                    first_snippet = Some(build_search_snippet(&text, query_lower));
+                }
+            }
+        }
+    }
+
+    if match_count > 0 {
+        Some(ContentSearchResult {
+            session_id: session_id.to_string(),
+            match_count,
+            snippet: first_snippet,
+        })
+    } else {
+        None
+    }
+}
+
+/// Collect the searchable text fragments from one conversation-tree node,
+/// mirroring what `render_stratacode_node` surfaces in the transcript.
+fn extract_stratacode_searchable_text(node: &serde_json::Value) -> Vec<String> {
+    let mut texts = Vec::new();
+    let kind = node.get("kind").and_then(|k| k.as_str()).unwrap_or("");
+    let entry = node.get("entry");
+
+    match kind {
+        "system_instruction" | "user_message" => {
+            if let Some(text) = entry.and_then(|e| e.get("text")).and_then(|t| t.as_str()) {
+                if !text.is_empty() {
+                    texts.push(text.to_string());
+                }
+            }
+        }
+        "model_response" => {
+            if let Some(text) = entry.and_then(|e| e.get("text")).and_then(|t| t.as_str()) {
+                if !text.is_empty() {
+                    texts.push(text.to_string());
+                }
+            }
+            if let Some(thoughts) = entry
+                .and_then(|e| e.get("thoughts"))
+                .and_then(|t| t.as_array())
+            {
+                for thought in thoughts.iter().filter_map(|t| t.as_str()) {
+                    if !thought.is_empty() {
+                        texts.push(thought.to_string());
+                    }
+                }
+            }
+            if let Some(tool_calls) = entry
+                .and_then(|e| e.get("tool_calls"))
+                .and_then(|t| t.as_array())
+            {
+                for call in tool_calls {
+                    if let Some(name) = call.get("name").and_then(|n| n.as_str()) {
+                        texts.push(display_tool_name(name));
+                    }
+                    if let Some(args) = call.get("args") {
+                        texts.push(tool_args_preview(Some(args)));
+                    }
+                }
+            }
+        }
+        "tool_result" => {
+            let text = extract_result_text(entry.and_then(|e| e.get("result")));
+            if !text.is_empty() {
+                texts.push(text);
+            }
+        }
+        _ => {}
+    }
+
+    texts
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -569,6 +727,42 @@ mod tests {
         let messages = load_stratacode_session(f.path()).unwrap();
         let texts: Vec<&str> = messages.iter().map(|m| m.content.as_str()).collect();
         assert_eq!(texts, vec!["first", "anchor", "kept"]);
+    }
+
+    #[test]
+    fn search_finds_matches_across_node_kinds() {
+        let f = write_jsonl_file(&[
+            r#"{"id":"a","parent_id":null,"ts":"2026-06-13T16:00:09+00:00","kind":"user_message","entry":{"entry_id":"a","text":"How do I parse JSON in Rust?"}}"#,
+            r#"{"id":"b","parent_id":"a","ts":"2026-06-13T16:00:12+00:00","kind":"model_response","entry":{"entry_id":"b","text":"Use serde_json to parse JSON.","thoughts":["They want JSON parsing."],"tool_calls":[]}}"#,
+            r#"{"__leaf__":"b"}"#,
+        ]);
+        let result = search_stratacode_session_file(f.path(), "sess1", "json").unwrap();
+        assert_eq!(result.session_id, "sess1");
+        // Case-insensitive "json" hits: once in the user text, twice in the
+        // response text ("serde_json" and "JSON."), once in the thought.
+        assert_eq!(result.match_count, 4);
+        assert!(result.snippet.unwrap().to_lowercase().contains("json"));
+    }
+
+    #[test]
+    fn search_returns_none_when_no_match() {
+        let f = write_jsonl_file(&[
+            r#"{"id":"a","parent_id":null,"ts":"2026-06-13T16:00:09+00:00","kind":"user_message","entry":{"entry_id":"a","text":"Hello there."}}"#,
+            r#"{"__leaf__":"a"}"#,
+        ]);
+        assert!(search_stratacode_session_file(f.path(), "sess1", "nonexistent").is_none());
+    }
+
+    #[test]
+    fn search_matches_tool_call_names_and_args() {
+        let f = write_jsonl_file(&[
+            r#"{"id":"a","parent_id":null,"ts":"2026-06-13T16:00:09+00:00","kind":"model_response","entry":{"entry_id":"a","text":"","thoughts":[],"tool_calls":[{"name":"functions:read_file","args":{"path":"src/main.rs"},"call_id":"c1"}]}}"#,
+            r#"{"__leaf__":"a"}"#,
+        ]);
+        // Matches the tool name (read_file) ...
+        assert!(search_stratacode_session_file(f.path(), "s", "read_file").is_some());
+        // ... and text inside the args preview.
+        assert!(search_stratacode_session_file(f.path(), "s", "main.rs").is_some());
     }
 
     #[test]

@@ -895,7 +895,7 @@ fn search_session_file(
                     if count > 0 {
                         match_count += count;
                         if first_snippet.is_none() {
-                            first_snippet = Some(build_snippet(text, query_lower));
+                            first_snippet = Some(build_search_snippet(text, query_lower));
                         }
                     }
                 }
@@ -950,42 +950,6 @@ fn extract_searchable_text(content: &serde_json::Value) -> Vec<String> {
     }
 
     texts
-}
-
-fn build_snippet(text: &str, query_lower: &str) -> String {
-    let text_lower = text.to_lowercase();
-    if let Some(pos) = text_lower.find(query_lower) {
-        let context_chars = 60;
-        let start = if pos > context_chars {
-            let mut s = pos - context_chars;
-            while s > 0 && !text.is_char_boundary(s) {
-                s -= 1;
-            }
-            s
-        } else {
-            0
-        };
-        let end = {
-            let mut e = (pos + query_lower.len() + context_chars).min(text.len());
-            while e < text.len() && !text.is_char_boundary(e) {
-                e += 1;
-            }
-            e
-        };
-
-        let mut snippet = String::new();
-        if start > 0 {
-            snippet.push_str("...");
-        }
-        snippet.push_str(&text[start..end]);
-        if end < text.len() {
-            snippet.push_str("...");
-        }
-        snippet = snippet.split_whitespace().collect::<Vec<_>>().join(" ");
-        snippet
-    } else {
-        safe_truncate(text, 120).to_string()
-    }
 }
 
 #[cfg(test)]
@@ -1340,19 +1304,19 @@ mod tests {
         assert!(texts.iter().any(|t| t.contains("line2")));
     }
 
-    // --- build_snippet ---
+    // --- build_search_snippet ---
 
     #[test]
     fn snippet_contains_match() {
         let text = "The quick brown fox jumps over the lazy dog";
-        let snippet = build_snippet(text, "fox");
+        let snippet = build_search_snippet(text, "fox");
         assert!(snippet.contains("fox"));
     }
 
     #[test]
     fn snippet_no_match() {
         let text = "Hello world";
-        let snippet = build_snippet(text, "xyz");
+        let snippet = build_search_snippet(text, "xyz");
         // Falls back to truncation
         assert_eq!(snippet, "Hello world");
     }

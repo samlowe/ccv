@@ -222,6 +222,104 @@ pub(crate) fn safe_truncate(s: &str, max_bytes: usize) -> &str {
     &s[..end]
 }
 
+/// Build a context-aware snippet around the first occurrence of `query_lower`
+/// (already lowercased) within `text`. Falls back to a plain truncation when the
+/// query isn't found. Used by provider session-search implementations.
+pub(crate) fn build_search_snippet(text: &str, query_lower: &str) -> String {
+    let text_lower = text.to_lowercase();
+    if let Some(pos) = text_lower.find(query_lower) {
+        let context_chars = 60;
+        let start = if pos > context_chars {
+            let mut s = pos - context_chars;
+            while s > 0 && !text.is_char_boundary(s) {
+                s -= 1;
+            }
+            s
+        } else {
+            0
+        };
+        let end = {
+            let mut e = (pos + query_lower.len() + context_chars).min(text.len());
+            while e < text.len() && !text.is_char_boundary(e) {
+                e += 1;
+            }
+            e
+        };
+
+        let mut snippet = String::new();
+        if start > 0 {
+            snippet.push_str("...");
+        }
+        snippet.push_str(&text[start..end]);
+        if end < text.len() {
+            snippet.push_str("...");
+        }
+        snippet.split_whitespace().collect::<Vec<_>>().join(" ")
+    } else {
+        safe_truncate(text, 120).to_string()
+    }
+}
+
+/// Collect the searchable text fragments from a rendered `SessionMessage`:
+/// its visible content plus any tool name, tool input, and tool result.
+pub(crate) fn message_searchable_text(msg: &SessionMessage) -> Vec<String> {
+    let mut texts = Vec::new();
+    if !msg.content.is_empty() {
+        texts.push(msg.content.clone());
+    }
+    if let Some(tool_use) = &msg.tool_use {
+        if !tool_use.name.is_empty() {
+            texts.push(tool_use.name.clone());
+        }
+        if !tool_use.input_preview.is_empty() {
+            texts.push(tool_use.input_preview.clone());
+        }
+    }
+    if let Some(tool_result) = &msg.tool_result {
+        if !tool_result.is_empty() {
+            texts.push(tool_result.clone());
+        }
+    }
+    texts
+}
+
+/// Search a session's rendered messages for `query_lower` (already lowercased),
+/// returning the total match count and a snippet around the first match.
+///
+/// Providers whose sessions are easiest to read through their existing
+/// `load_session` rendering (rather than the raw on-disk format) can build their
+/// `search_sessions` on top of this.
+pub(crate) fn search_session_messages(
+    messages: &[SessionMessage],
+    session_id: &str,
+    query_lower: &str,
+) -> Option<ContentSearchResult> {
+    let mut match_count: usize = 0;
+    let mut first_snippet: Option<String> = None;
+
+    for msg in messages {
+        for text in message_searchable_text(msg) {
+            let count = text.to_lowercase().matches(query_lower).count();
+            if count > 0 {
+                match_count += count;
+                if first_snippet.is_none() {
+                    first_snippet = Some(build_search_snippet(&text, query_lower));
+                }
+            }
+        }
+    }
+
+    if match_count > 0 {
+        Some(ContentSearchResult {
+            session_id: session_id.to_string(),
+            match_count,
+            snippet: first_snippet,
+        })
+    } else {
+        None
+    }
+}
+
 /// Parse YAML-style frontmatter delimited by `---` lines.
 /// Strips surrounding quotes from values.
 pub(crate) fn parse_frontmatter(content: &str) -> (HashMap<String, String>, String) {
