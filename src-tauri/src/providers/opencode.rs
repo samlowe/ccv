@@ -122,7 +122,7 @@ impl OpenCodeProvider {
     }
 }
 
-/// Convert a project directory name (e.g. "home-samlowe-personal-git-myproject") to a
+/// Convert a project directory name (e.g. "home-user-projects-myproject") to a
 /// human-readable project path. Delegates to the shared decoder which checks the
 /// filesystem to correctly handle literal hyphens in directory names.
 fn project_name_from_dir(dir_name: &str) -> String {
