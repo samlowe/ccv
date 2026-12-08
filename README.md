@@ -101,7 +101,7 @@ sudo rpm -i ccv_*.rpm
 
 ### Linux — Arch
 
-No native package is provided. Use the AppImage (see below), or build from source.
+No official package is provided. Build and install the package from the included PKGBUILD (see [Arch Linux](#arch-linux) below), or use the AppImage (see below).
 
 ### Linux — Other distributions
 
@@ -144,6 +144,27 @@ Build outputs:
 - **Linux**: `.deb`, `.rpm`, `.AppImage`
 - **macOS**: `.dmg`
 - **Windows**: `.msi` / NSIS installer
+
+### Arch Linux
+
+`packaging/arch/PKGBUILD` builds the app and installs it with pacman:
+
+```bash
+cd packaging/arch
+makepkg -si
+```
+
+`makepkg -s` installs missing build and runtime dependencies, and `-i` installs the built package. These steps may require your sudo password. The package installs the app and its launcher entry.
+
+Runtime dependencies: `webkit2gtk-4.1`, `gtk3`, `librsvg`, `libayatana-appindicator`, `dbus`. SQLite is bundled.
+
+Notes:
+
+- The build uses your working tree, so uncommitted changes are included; the PKGBUILD does not pin a source commit.
+- The package disables makepkg's GCC LTO because Rust's LLVM linker cannot link GCC LTO objects from bundled SQLite.
+- Build output goes to `packaging/arch/src/` and `packaging/arch/pkg/`, and the package file is written to `packaging/arch/`. These generated files are gitignored.
+- Update `pkgver` in the PKGBUILD when the app version changes.
+- Uninstall with `sudo pacman -R ccv`.
 
 ## Claude Code Folder Structure
 

@@ -1,0 +1,49 @@
+# Builds ccv from the working tree this PKGBUILD lives in (packaging/arch/).
+# Uncommitted changes are included. Run from this directory: makepkg -si
+pkgname=ccv
+pkgver=0.2.30
+pkgrel=1
+pkgdesc="View your local AI coding assistant assets and history"
+arch=('x86_64')
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3' 'librsvg' 'libayatana-appindicator' 'dbus')
+makedepends=('rust' 'nodejs' 'npm')
+# GCC LTO objects from bundled SQLite cannot be linked by Rust's LLVM linker.
+options=('!lto')
+# No sources: the build reads the repository directly.
+source=()
+sha256sums=()
+
+build() {
+  cd "$startdir/../.."
+
+  # Frontend first: the Tauri build embeds ui/dist into the binary.
+  npm ci --prefix ui
+  npm run --prefix ui build
+
+  # Build into makepkg's own srcdir so stale artifacts in the repo's
+  # src-tauri/target (copied from another machine) cannot break the link.
+  cd src-tauri
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo build --release --locked
+}
+
+package() {
+  cd "$startdir/../.."
+
+  install -Dm755 "$srcdir/target/release/ccv" "$pkgdir/usr/bin/ccv"
+  install -Dm644 src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/ccv.png"
+
+  cat > "$srcdir/ccv.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=ccv
+GenericName=Coding Assistant Viewer
+Comment=$pkgdesc
+Exec=ccv
+Icon=ccv
+Categories=Development;
+Terminal=false
+EOF
+  install -Dm644 "$srcdir/ccv.desktop" "$pkgdir/usr/share/applications/ccv.desktop"
+}
