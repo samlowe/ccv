@@ -1,6 +1,6 @@
 # Builds ccv from the working tree this PKGBUILD lives in (packaging/arch/).
 # Uncommitted changes are included. Run from this directory: makepkg -si
-pkgname=ccv
+pkgname=claude-code-viewer
 pkgver=0.2.30
 pkgrel=1
 pkgdesc="View your local AI coding assistant assets and history"

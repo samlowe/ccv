@@ -147,7 +147,9 @@ Build outputs:
 
 ### Arch Linux
 
-`packaging/arch/PKGBUILD` builds the app and installs it with pacman:
+`packaging/arch/PKGBUILD` installs the app as `claude-code-viewer`. The command and desktop launcher are still named `ccv`.
+
+To build and install from this checkout:
 
 ```bash
 cd packaging/arch
@@ -164,7 +166,7 @@ Notes:
 - The package disables makepkg's GCC LTO because Rust's LLVM linker cannot link GCC LTO objects from bundled SQLite.
 - Build output goes to `packaging/arch/src/` and `packaging/arch/pkg/`, and the package file is written to `packaging/arch/`. These generated files are gitignored.
 - Update `pkgver` in the PKGBUILD when the app version changes.
-- Uninstall with `sudo pacman -R ccv`.
+- Uninstall with `sudo pacman -R claude-code-viewer`.
 
 ## Claude Code Folder Structure
 
